@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <mask id="cut">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M35.5 0 L40.5 0 L28.5 64 L23.5 64 Z" fill="#000"/>
+      <path d="M24.5 23 Q24.5 20.5 26.7 21.8 L40.5 30.3 Q42.7 32 40.5 33.7 L26.7 42.2 Q24.5 43.5 24.5 41 Z" fill="#000"/>
+    </mask>
+  </defs>
+  <polygon points="32,9 54,19 54,45 32,55 10,45 10,19" fill="#1fe65a" stroke="#1fe65a" stroke-width="9" stroke-linejoin="round" mask="url(#cut)"/>
+</svg>

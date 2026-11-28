@@ -1,0 +1,42 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+const MINE = process.env.NEXT_PUBLIC_BUILD_ID || "dev";
+
+/** Checks every minute and on tab focus. Tells a tab left open across a deploy that it runs old code, instead of failing in odd ways. */
+export default function UpdateBanner() {
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const check = async () => {
+      try {
+        const r = await fetch("/version", { cache: "no-store" });
+        const { build } = await r.json();
+        if (alive && build && build !== MINE) setStale(true);
+      } catch {
+        /* offline or restarting: try again later */
+      }
+    };
+    check();
+    const id = setInterval(check, 60_000);
+    const onFocus = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, []);
+  if (!stale) return null;
+  return (
+    <div role="status" className="fixed inset-x-0 bottom-4 z-[80] flex justify-center px-4">
+      <div className="flex items-center gap-3 rounded-xl border border-brand/40 bg-zinc-900 px-4 py-3 text-sm shadow-2xl">
+        <span>Clip Cutter was updated. Reload to get the new version.</span>
+        <button type="button" className="btn-primary py-1.5" onClick={() => window.location.reload()}>
+          Reload
+        </button>
+      </div>
+    </div>
+  );
+}

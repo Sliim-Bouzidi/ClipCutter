@@ -1,0 +1,98 @@
+"""API-level checks for limits, using an in-memory Redis (no worker, no network)."""
+import fakeredis
+import pytest
+from fastapi.testclient import TestClient
+
+from clipper import api, store
+from clipper.config import settings
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    r = fakeredis.FakeRedis()
+    monkeypatch.setattr(store, "get_redis", lambda: r)
+    store.put_json("source:" + "a" * 32, {"url": "https://kick.com/x/videos/1", "duration": 5000,
+                                           "seekable": True, "title": "t"}, 600, r)
+    enqueued = []
+    monkeypatch.setattr("rq.Queue.enqueue", lambda self, *a, **k: enqueued.append((a, k)))
+    c = TestClient(api.app)
+    c.enqueued = enqueued
+    c.redis = r
+    return c
+
+
+def job(clips, ip="1.2.3.4"):
+    return {"source_id": "a" * 32, "quality": "1080p60", "clips": clips}, {"x-forwarded-for": ip}
+
+
+def test_rejects_bad_url(client):
+    r = client.post("/api/probe", json={"url": "https://evil.com/x"})
+    assert r.status_code == 400 and "Kick, Twitch and YouTube" in r.json()["detail"]
+
+
+def test_length_limit(client):
+    body, h = job([{"name": "long", "start": "0:00", "end": f"{settings.max_clip_seconds + 1}"}])
+    r = client.post("/api/jobs", json=body, headers=h)
+    assert r.status_code == 400 and "at most" in r.json()["detail"]
+
+
+def test_total_limit(client):
+    n = settings.max_job_total_seconds // settings.max_clip_seconds + 1
+    clips = [{"start": i * 1000, "end": i * 1000 + settings.max_clip_seconds} for i in range(n)]
+    body, h = job(clips)
+    r = client.post("/api/jobs", json=body, headers=h)
+    assert r.status_code == 400
+
+
+def test_end_before_start(client):
+    body, h = job([{"start": "1:00", "end": "0:30"}])
+    assert client.post("/api/jobs", json=body, headers=h).status_code == 400
+
+
+def test_accepts_and_enqueues(client):
+    body, h = job([{"name": "play", "start": "1:00", "end": "1:30"}])
+    r = client.post("/api/jobs", json=body, headers=h)
+    assert r.status_code == 200, r.text
+    assert len(client.enqueued) == 1
+    state = client.get(f"/api/jobs/{r.json()['job_id']}").json()
+    assert state["status"] == "queued"
+
+
+def test_concurrency_cap(client):
+    body, h = job([{"start": 10, "end": 20}], ip="9.9.9.9")
+    codes = [client.post("/api/jobs", json=body, headers=h).status_code
+             for _ in range(settings.max_active_jobs_per_ip + 1)]
+    assert codes[-1] == 429
+    # Another IP is unaffected.
+    body, h = job([{"start": 10, "end": 20}], ip="8.8.8.8")
+    assert client.post("/api/jobs", json=body, headers=h).status_code == 200
+
+
+def test_hourly_rate_limit(client, monkeypatch):
+    monkeypatch.setattr(api.ratelimit, "acquire_active", lambda r, w: None)
+    body, h = job([{"start": 10, "end": 20}], ip="5.5.5.5")
+    codes = [client.post("/api/jobs", json=body, headers=h).status_code
+             for _ in range(settings.jobs_per_hour_per_ip + 1)]
+    assert codes[:-1] == [200] * settings.jobs_per_hour_per_ip
+    assert codes[-1] == 429
+    r = client.post("/api/jobs", json=body, headers=h)
+    assert "Rate limit" in r.json()["detail"] and "Retry-After" in r.headers
+
+
+def test_signed_file_urls(client, tmp_path, monkeypatch):
+    from clipper import signing
+    url = signing.sign("b" * 32, "01_x.mp4")
+    path, qs = url.split("?")
+    tampered = path + "?" + qs.replace("sig=", "sig=0")
+    assert client.get(tampered).status_code == 403
+    assert client.get(f"/api/files/{'b' * 32}/..%2Fsecret.mp4?exp=9999999999&sig=x").status_code in (403, 404)
+
+
+def test_dead_job_is_reaped(client):
+    body, h = job([{"start": 10, "end": 20}], ip="7.7.7.7")
+    job_id = client.post("/api/jobs", json=body, headers=h).json()["job_id"]
+    # Simulate a worker that died mid-job: running, heartbeat long ago.
+    store.update_json(f"job:{job_id}", conn=client.redis, status="running", beat=store.now() - 600)
+    state = client.get(f"/api/jobs/{job_id}").json()
+    assert state["status"] == "error" and "restarted" in state["error"]
+    assert int(client.redis.get(f"active:{store.ip_hash('7.7.7.7')}") or 0) == 0

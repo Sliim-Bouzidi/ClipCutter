@@ -1,0 +1,61 @@
+import pytest
+
+from clipper.urls import UrlError, parse_url
+
+UUID = "01a214cb-42f8-75cd-b00f-f083ea893dfd"
+
+
+@pytest.mark.parametrize("raw,site,kind,url", [
+    (f"https://kick.com/xqc/videos/{UUID}", "kick", "vod", f"https://kick.com/xqc/videos/{UUID}"),
+    (f"kick.com/XQC/videos/{UUID}?t=1", "kick", "vod", f"https://kick.com/xqc/videos/{UUID}"),
+    (f"https://www.kick.com/video/{UUID}", "kick", "vod", f"https://kick.com/video/{UUID}"),
+    ("https://kick.com/tunesf", "kick", "channel", "https://kick.com/tunesf"),
+    ("https://kick.com/tunesf/videos", "kick", "channel", "https://kick.com/tunesf"),
+    ("https://kick.com/tunesf/clips/clip_01ABCDEFGHJKMNPQRS", "kick", "clip",
+     "https://kick.com/tunesf/clips/clip_01ABCDEFGHJKMNPQRS"),
+    ("https://www.twitch.tv/videos/2290000000", "twitch", "vod", "https://www.twitch.tv/videos/2290000000"),
+    ("https://m.twitch.tv/somechannel", "twitch", "channel", "https://www.twitch.tv/somechannel"),
+    ("https://clips.twitch.tv/FunnyClipSlug-abc", "twitch", "clip", "https://clips.twitch.tv/FunnyClipSlug-abc"),
+    ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s", "youtube", "vod",
+     "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+    ("https://youtu.be/dQw4w9WgXcQ?si=xyz", "youtube", "vod", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+    ("https://youtube.com/live/dQw4w9WgXcQ", "youtube", "vod", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+    ("https://m.youtube.com/shorts/dQw4w9WgXcQ", "youtube", "vod", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+    ("https://www.youtube.com/@LoLEsports/live", "youtube", "channel", "https://www.youtube.com/@LoLEsports/live"),
+])
+def test_accepts_and_canonicalises(raw, site, kind, url):
+    p = parse_url(raw)
+    assert (p.site, p.kind, p.url) == (site, kind, url)
+
+
+@pytest.mark.parametrize("raw", [
+    "",
+    "   ",
+    "ftp://kick.com/xqc",
+    "file:///etc/passwd",
+    "https://evil.com/kick.com/xqc",
+    "https://kick.com.evil.com/xqc",
+    "https://notyoutube.com/watch?v=dQw4w9WgXcQ",
+    "https://user:pass@kick.com/xqc",
+    "https://kick.com:8443/xqc",
+    "https://kick.com/browse",
+    "https://kick.com/xqc/videos/not-a-uuid",
+    "https://kick.com/xqc; rm -rf /",
+    "https://kick.com/--exec=id",
+    "https://www.youtube.com/watch?v=short",
+    "https://www.youtube.com/playlist?list=PL123",
+    "https://www.twitch.tv/directory",
+    "https://www.twitch.tv/videos/abc",
+    "http://127.0.0.1/x",
+    "https://kick.com/" + "a" * 600,
+    "https://kick.com/xqc\nhttps://evil.com",
+])
+def test_rejects(raw):
+    with pytest.raises(UrlError):
+        parse_url(raw)
+
+
+def test_never_starts_with_dash():
+    # Canonical URLs are always absolute https URLs, so they can't be read as yt-dlp options.
+    for raw in ["kick.com/xqc", "youtu.be/dQw4w9WgXcQ", "twitch.tv/videos/1"]:
+        assert parse_url(raw).url.startswith("https://")
