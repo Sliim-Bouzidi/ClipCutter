@@ -1,0 +1,236 @@
+"""Thin wrapper around the yt-dlp CLI.
+
+Everything is passed as an argument list (no shell). Users can only influence
+the canonical URL (rebuilt by clipper.urls), times (floats) and a quality
+picked from an allow-list; no free-form yt-dlp options are ever accepted.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from dataclasses import dataclass, field
+
+from .config import settings
+from .urls import ParsedUrl, parse_url
+
+YTDLP_BIN = os.getenv("YTDLP_BIN", "yt-dlp")
+
+
+class SourceError(RuntimeError):
+    """User-facing problem with a source (offline, private, not seekable…)."""
+
+
+def base_args() -> list[str]:
+    args = [YTDLP_BIN, "--ignore-config", "--no-warnings", "--no-playlist", "--no-cache-dir",
+            "--socket-timeout", "20", "--retries", "3", "--fragment-retries", "5"]
+    if settings.ytdlp_proxy:
+        args += ["--proxy", settings.ytdlp_proxy]
+    if settings.ytdlp_cookies_file and os.path.isfile(settings.ytdlp_cookies_file):
+        args += ["--cookies", settings.ytdlp_cookies_file]
+    if settings.ytdlp_extra_sleep:
+        args += ["--sleep-requests", str(settings.ytdlp_extra_sleep)]
+    return args
+
+
+def _run_json(extra: list[str], url: str, timeout: int) -> dict:
+    cmd = base_args() + extra + ["-J", "--", url]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise SourceError("The site took too long to answer. Try again in a minute.") from exc
+    if proc.returncode != 0:
+        raise SourceError(friendly_error(proc.stderr))
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise SourceError("Couldn't read the video information.") from exc
+
+
+def friendly_error(stderr: str) -> str:
+    text = (stderr or "").lower()
+    if "sign in to confirm" in text or "not a bot" in text:
+        return ("YouTube is blocking this server (bot check). The site owner needs to configure "
+                "yt-dlp cookies or a proxy.")
+    if "http error 403" in text or "forbidden" in text:
+        return "The site refused the request (403). It may be blocking this server; try again later."
+    if "http error 429" in text or "too many requests" in text:
+        return "The site is rate-limiting this server. Try again in a few minutes."
+    if "private" in text:
+        return "This video is private."
+    if "members-only" in text or "subscriber" in text or "join this channel" in text:
+        return "This video is for subscribers/members only."
+    if "is offline" in text or "not currently live" in text or "is not live" in text:
+        return "This channel is not live right now. Paste a video (VOD) link instead."
+    if "unavailable" in text or "404" in text or "does not exist" in text or "not found" in text:
+        return "Video not found. Check the link."
+    if "age" in text and "confirm" in text:
+        return "This video is age-restricted and can't be processed."
+    lines = [ln for ln in (stderr or "").splitlines() if ln.startswith("ERROR")]
+    return (lines[-1][:300] if lines else "Couldn't process this link.")
+
+
+@dataclass
+class SourceInfo:
+    site: str
+    url: str  # URL actually used for downloading (may differ from the pasted one)
+    title: str
+    duration: float | None
+    is_live: bool
+    seekable: bool
+    thumbnail: str | None
+    uploader: str | None
+    qualities: list[str] = field(default_factory=list)
+    notice: str | None = None
+
+    def to_dict(self) -> dict:
+        return self.__dict__.copy()
+
+
+def quality_list(formats: list[dict]) -> list[str]:
+    """Distinct "<height>p<fps>" labels available, capped at MAX_HEIGHT/MAX_FPS."""
+    seen: set[tuple[int, int]] = set()
+    for f in formats or []:
+        h, vcodec = f.get("height"), f.get("vcodec")
+        if not h or vcodec == "none":
+            continue
+        fps = int(round(f.get("fps") or 30))
+        fps = 60 if fps > 40 else 30
+        if h > settings.max_height:
+            continue
+        seen.add((int(h), min(fps, settings.max_fps)))
+    return [f"{h}p{fps}" for h, fps in sorted(seen, reverse=True)]
+
+
+def parse_quality(label: str) -> tuple[int, int]:
+    """Validate a quality label against the allow-list; returns (height, fps)."""
+    allowed_h = {144, 160, 240, 360, 480, 540, 720, 900, 1080}
+    try:
+        h_str, fps_str = label.lower().split("p", 1)
+        h, fps = int(h_str), int(fps_str or 30)
+    except (ValueError, AttributeError):
+        raise ValueError("Invalid quality.") from None
+    if h not in allowed_h or fps not in (24, 25, 30, 48, 50, 60):
+        raise ValueError("Invalid quality.")
+    return min(h, settings.max_height), min(fps, settings.max_fps)
+
+
+def format_args(quality: str) -> list[str]:
+    h, fps = parse_quality(quality)
+    # Prefer the requested size/fps, then H.264 (cheap to decode), never above the cap.
+    selector = f"bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"
+    return ["-f", selector, "-S", f"res:{h},fps:{fps},vcodec:h264,acodec:aac"]
+
+
+def _thumb(info: dict) -> str | None:
+    if info.get("thumbnail"):
+        return info["thumbnail"]
+    thumbs = [t for t in info.get("thumbnails") or [] if t.get("url")]
+    return thumbs[-1]["url"] if thumbs else None
+
+
+def _info_to_source(parsed: ParsedUrl, info: dict, url: str, notice: str | None = None) -> SourceInfo:
+    live = bool(info.get("is_live")) or info.get("live_status") == "is_live"
+    return SourceInfo(
+        site=parsed.site,
+        url=url,
+        title=(info.get("title") or info.get("fulltitle") or "Untitled")[:300],
+        duration=float(info["duration"]) if info.get("duration") else None,
+        is_live=live,
+        seekable=True,
+        thumbnail=_thumb(info),
+        uploader=info.get("uploader") or info.get("channel"),
+        qualities=quality_list(info.get("formats") or []),
+        notice=notice,
+    )
+
+
+def probe(raw_url: str) -> SourceInfo:
+    """Resolve a pasted URL into a seekable source, handling live channels."""
+    parsed = parse_url(raw_url)
+    t = settings.probe_timeout_seconds
+
+    if parsed.site == "kick" and parsed.kind == "channel":
+        return _probe_kick_channel(parsed, t)
+    if parsed.site == "twitch" and parsed.kind == "channel":
+        return _probe_twitch_channel(parsed, t)
+
+    info = _run_json([], parsed.url, t)
+    src = _info_to_source(parsed, info, info.get("webpage_url") or parsed.url)
+    if parsed.site == "youtube" and src.is_live:
+        # yt-dlp cannot cut a time range out of a YouTube stream that is still live.
+        src.seekable = False
+        src.notice = ("YouTube doesn't allow seeking back in a stream that is still live. "
+                      "Come back when the stream has ended: the replay becomes a normal video.")
+    if parsed.site == "kick" and src.is_live:
+        src.notice = KICK_LIVE_NOTICE
+    return src
+
+
+KICK_LIVE_NOTICE = ("This stream is still live. You're clipping its live replay, whose clock "
+                    "usually runs a few seconds (~7 s) behind the live player: check the preview "
+                    "frames and nudge the start if needed.")
+
+
+def _probe_kick_channel(parsed: ParsedUrl, t: int) -> SourceInfo:
+    listing = _run_json(["--flat-playlist", "--playlist-items", "1:5"],
+                        f"https://kick.com/{parsed.channel}/videos", t)
+    entries = listing.get("entries") or []
+    live = next((e for e in entries if e.get("is_live")), None)
+    if not live:
+        if entries:
+            raise SourceError("This channel isn't live. Open its Videos tab and paste the link of "
+                              "the broadcast you want.")
+        raise SourceError("This channel isn't live and has no saved broadcasts.")
+    vod_url = f"https://kick.com/{parsed.channel}/videos/{live['id']}"
+    vod_parsed = parse_url(vod_url)
+    info = _run_json([], vod_parsed.url, t)
+    src = _info_to_source(vod_parsed, info, vod_parsed.url, KICK_LIVE_NOTICE)
+    src.is_live = True
+    return src
+
+
+def _probe_twitch_channel(parsed: ParsedUrl, t: int) -> SourceInfo:
+    # Twitch keeps an in-progress archive (VOD) of a live stream when the streamer
+    # has "store past broadcasts" turned on. That archive is seekable.
+    try:
+        live_info = _run_json([], parsed.url, t)
+    except SourceError as exc:
+        raise SourceError("This channel isn't live. Paste a Twitch video link "
+                          "(twitch.tv/videos/<id>) instead.") from exc
+    listing = _run_json(["--flat-playlist", "--playlist-items", "1"],
+                        f"https://www.twitch.tv/{parsed.channel}/videos?filter=archives&sort=time", t)
+    entries = listing.get("entries") or []
+    if entries and entries[0].get("id"):
+        vid = str(entries[0]["id"]).lstrip("v")
+        vod = parse_url(f"https://www.twitch.tv/videos/{vid}")
+        try:
+            info = _run_json([], vod.url, t)
+            if info.get("live_status") in ("is_live", "post_live") or info.get("is_live") \
+                    or (live_info.get("timestamp") and info.get("timestamp")
+                        and abs(info["timestamp"] - live_info["timestamp"]) < 600):
+                src = _info_to_source(vod, info, vod.url,
+                                      "This stream is still live; you're clipping its archive. "
+                                      "Check the preview frames and nudge if needed.")
+                src.is_live = True
+                return src
+        except SourceError:
+            pass
+    src = _info_to_source(parsed, live_info, parsed.url)
+    src.is_live, src.seekable = True, False
+    src.notice = ("This Twitch channel doesn't keep a replay of the live stream (past broadcasts "
+                  "are off or hidden), so it can't be clipped until a VOD is available.")
+    return src
+
+
+def section_download_args(url: str, quality: str, start: float, end: float, out_path: str) -> list[str]:
+    """yt-dlp command that downloads only [start, end] (already padded)."""
+    return base_args() + format_args(quality) + [
+        "--download-sections", f"*{start:.3f}-{end:.3f}",
+        "--merge-output-format", "mkv",
+        "--newline", "--no-part", "--no-mtime", "--no-progress",
+        "--concurrent-fragments", "4",
+        "-o", out_path,
+        "--", url,
+    ]

@@ -1,0 +1,15 @@
+.env
+secrets/*
+!secrets/README.md
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+node_modules/
+.next/
+web/out/
+*.mp4
+*.mkv
+
+# Not part of this project (reel editor work)
+reel_assets/

@@ -1,0 +1,19 @@
+/*
+ * No blur in the player (Sliim, November 2026: the menus felt slow). Blurring over a playing video is
+ * redone on every frame, which drags on average laptops and phones. This is the skin's own "reduce
+ * transparency" look (styles/themes/preferences.css) for everyone, with a nearly solid dark menu so it
+ * stays readable without the frosted glass; its timings are unchanged.
+ *
+ * Outside any @layer on purpose: the skin's styles all live in layers, and an unlayered rule beats every
+ * layered one. Inside `@layer base.preferences` it lost, because this file loads first and so made that
+ * layer the lowest one.
+ */
+.media-skin.media-skin {
+  --media-backdrop-filter-surface: none;
+  --media-backdrop-filter-indicator: none;
+  --media-backdrop-filter-dialog: none;
+  --media-hidden-blur: 0px;
+  --media-hidden-popup-blur: 0px;
+  --media-popover: oklch(0.2 0.005 270 / 0.94);
+  --media-shadow-surface-inset: inset 0 1px 0 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}

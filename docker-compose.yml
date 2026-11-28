@@ -1,0 +1,82 @@
+# Local / base stack:  docker compose up --build   ->  http://localhost:3000
+name: clip-cutter
+
+x-backend: &backend
+  build:
+    context: ./backend
+    args:
+      YTDLP_VERSION: ${YTDLP_VERSION:-2026.11.23}
+  image: ${IMAGE_PREFIX:-clip-cutter}-backend:${IMAGE_TAG:-latest}
+  env_file: .env
+  environment:
+    REDIS_URL: redis://redis:6379/0
+    DATA_DIR: /data
+  volumes:
+    - media:/data
+    # Optional yt-dlp cookies (see README). Mounted read-only.
+    - ./secrets:/secrets:ro
+  depends_on:
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  redis:
+    image: redis:8.2-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb",
+              "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+    command: ["api"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Heavy jobs: download + re-encode. Scale with CUT_WORKERS.
+  worker:
+    <<: *backend
+    command: ["worker", "cut"]
+    # Warm shutdown: let a running cut finish (up to 5 min) on restarts and deploys.
+    stop_grace_period: 5m
+    deploy:
+      replicas: ${CUT_WORKERS:-2}
+      resources:
+        limits:
+          cpus: "${WORKER_CPUS:-2}"
+          memory: 2g
+
+  # Fast jobs: link lookups and preview frames, so they never wait behind a cut.
+  worker-fast:
+    <<: *backend
+    command: ["worker", "probe"]
+    deploy:
+      replicas: ${FAST_WORKERS:-2}
+
+  cleanup:
+    <<: *backend
+    command: ["cleanup"]
+
+  web:
+    build:
+      context: ./web
+    image: ${IMAGE_PREFIX:-clip-cutter}-web:${IMAGE_TAG:-latest}
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  media:

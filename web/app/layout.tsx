@@ -1,0 +1,42 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Geist, Geist_Mono } from "next/font/google";
+import { Logo } from "@/components/Logo";
+import UpdateBanner from "@/components/UpdateBanner";
+import "./globals.css";
+
+const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+
+export const metadata: Metadata = {
+  title: "Clip Cutter: cut clips from Kick, Twitch & YouTube",
+  description:
+    "Paste a Kick, Twitch or YouTube link, pick the seconds you want, download a 1080p60 MP4. Free, no account.",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <body className="relative flex min-h-full flex-col font-sans">
+        <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 py-5">
+          <Link href="/" aria-label="Clip Cutter home">
+            <Logo />
+          </Link>
+          <span className="text-xs text-zinc-500">Kick · Twitch · YouTube</span>
+        </header>
+        <UpdateBanner />
+        <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16">{children}</main>
+        <footer className="border-t border-white/5 py-6 text-center text-xs text-zinc-500">
+          <nav className="flex justify-center gap-4">
+            <Link href="/terms" className="hover:text-zinc-300">Terms of Use</Link>
+            <Link href="/dmca" className="hover:text-zinc-300">DMCA / Takedown</Link>
+            <Link href="/privacy" className="hover:text-zinc-300">Privacy</Link>
+          </nav>
+          <p className="mt-2">
+            Only clip content you own or have permission to use. Not affiliated with Kick, Twitch or YouTube.
+          </p>
+        </footer>
+      </body>
+    </html>
+  );
+}

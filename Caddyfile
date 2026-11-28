@@ -1,0 +1,37 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		-Server
+	}
+
+	# Limit request bodies (JSON only; nothing is ever uploaded).
+	request_body {
+		max_size 64KB
+	}
+
+	# Caddy overwrites X-Forwarded-For with the real client address, so the API's
+	# per-IP limits can't be spoofed. Behind Cloudflare, set CLIENT_IP_HEADER=cf-connecting-ip
+	# (and only allow Cloudflare IPs to reach this server).
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		format console
+		# Don't log query strings (they hold download signatures).
+	}
+}

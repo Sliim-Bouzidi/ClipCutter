@@ -1,0 +1,136 @@
+import shutil
+import subprocess
+import time
+
+import pytest
+
+from clipper import pipeline, ytdlp
+from clipper.pipeline import Clip, group_clips, plan_section
+
+HAVE_FFMPEG = shutil.which(pipeline.FFMPEG_BIN) and shutil.which(pipeline.FFPROBE_BIN)
+
+
+def test_plan_section_pads_and_clamps():
+    s = plan_section(100, 130, duration=1000, pad=8)
+    assert (s.start, s.end, s.offset, s.length) == (92, 138, 8, 30)
+    s = plan_section(3, 10, duration=None, pad=8)
+    assert (s.start, s.offset) == (0, 3)
+    s = plan_section(990, 999, duration=1000, pad=8)
+    assert s.end == 1000
+
+
+def test_group_clips():
+    clips = [Clip("a", 0, 1, True), Clip("b", 2, 3), Clip("c", 4, 5), Clip("d", 6, 7, True)]
+    groups = group_clips(clips)
+    assert [[c.name for c in g] for g in groups] == [["a", "b"], ["c"], ["d"]]
+
+
+def test_safe_filename():
+    assert pipeline.safe_filename("Pentakill! <script>", "x") == "Pentakill script"
+    assert pipeline.safe_filename("../../etc/passwd", "x") == "etcpasswd"
+    assert pipeline.safe_filename("", "clip_1") == "clip_1"
+    assert pipeline.safe_filename("خماسية", "x") == "خماسية"
+
+
+def test_ytdlp_command_is_argument_list_with_safe_options():
+    cmd = ytdlp.section_download_args("https://kick.com/x/videos/1", "1080p60", 92, 138, "/w/p.%(ext)s")
+    assert cmd[cmd.index("--download-sections") + 1] == "*92.000-138.000"
+    assert cmd[-2:] == ["--", "https://kick.com/x/videos/1"]
+    assert "--ignore-config" in cmd
+    assert "--exec" not in cmd
+
+
+@pytest.mark.parametrize("bad", ["4320p60", "1080p999", "abc", "1080p60;rm", "--exec"])
+def test_quality_allow_list(bad):
+    with pytest.raises(ValueError):
+        ytdlp.parse_quality(bad)
+
+
+def test_quality_list_caps_and_dedupes():
+    formats = [{"height": 1080, "fps": 60, "vcodec": "avc1"}, {"height": 1080, "fps": 59.94, "vcodec": "vp9"},
+               {"height": 2160, "fps": 60, "vcodec": "vp9"}, {"height": 720, "fps": 30, "vcodec": "avc1"},
+               {"height": None, "vcodec": "none"}]
+    assert ytdlp.quality_list(formats) == ["1080p60", "720p30"]
+
+
+@pytest.mark.parametrize("measured,snapped", [(59.87, 59.94), (60.0, 60.0), (59.94, 59.94), (29.98, 29.97),
+                                              (25.1, 25.0), (0, 30.0), (90.0, 90.0)])
+def test_snap_fps(measured, snapped):
+    assert pipeline.snap_fps(measured) == snapped
+
+
+def test_cfr_output_rate():
+    args = pipeline.single_cut_args("p.mkv", 8, 30, "o.mp4", 60.0)
+    assert args[args.index("-fps_mode") + 1] == "cfr" and args[args.index("-r") + 1] == "60"
+
+
+def test_single_cut_args_match_proven_recipe():
+    args = pipeline.single_cut_args("part.mp4", 8, 30, "out.mp4")
+    joined = " ".join(args)
+    assert "-ss 8.000 -i part.mp4 -t 30.000" in joined
+    for flag in ["-c:v libx264", "-crf 18", "-preset veryfast", "-pix_fmt yuv420p", "-c:a aac",
+                 "-b:a 192k", "-ar 48000", "-movflags +faststart"]:
+        assert flag in joined
+
+
+@pytest.fixture(scope="module")
+def source_video(tmp_path_factory):
+    if not HAVE_FFMPEG:
+        pytest.skip("ffmpeg not installed")
+    path = tmp_path_factory.mktemp("src") / "src.mkv"
+    subprocess.run([pipeline.FFMPEG_BIN, "-y", "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=60:duration=40",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=40:sample_rate=44100",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-g", "120", "-c:a", "libopus",
+                    "-shortest", str(path)], check=True)
+    return str(path)
+
+
+@pytest.mark.skipif(not HAVE_FFMPEG, reason="ffmpeg not installed")
+def test_single_cut_produces_exact_1080p60_mp4_with_aac(source_video, tmp_path):
+    out = str(tmp_path / "out.mp4")
+    seen = []
+    pipeline.run(pipeline.single_cut_args(source_video, 8.0, 10.0, out), 120, seen.append)
+    info = pipeline.media_summary(out)
+    assert (info["width"], info["height"], info["fps"]) == (1920, 1080, 60)
+    assert info["has_audio"] and info["audio_codec"] == "aac" and info["video_codec"] == "h264"
+    assert abs(info["duration"] - 10.0) < 0.1
+    assert seen and max(seen) > 5
+
+
+@pytest.mark.skipif(not HAVE_FFMPEG, reason="ffmpeg not installed")
+def test_concat_combines_plays(source_video, tmp_path):
+    out = str(tmp_path / "combo.mp4")
+    parts = [(source_video, 2.0, 4.0, True), (source_video, 20.0, 6.0, True)]
+    pipeline.run(pipeline.concat_cut_args(parts, 1920, 1080, 60, out), 180)
+    info = pipeline.media_summary(out)
+    assert info["has_audio"] and info["audio_codec"] == "aac"
+    assert abs(info["duration"] - 10.0) < 0.15
+
+
+@pytest.mark.skipif(not HAVE_FFMPEG, reason="ffmpeg not installed")
+def test_concat_fills_missing_audio(source_video, tmp_path):
+    silent = str(tmp_path / "silent.mp4")
+    subprocess.run([pipeline.FFMPEG_BIN, "-y", "-loglevel", "error", "-i", source_video, "-an", "-t", "5",
+                    "-c:v", "copy", silent], check=True)
+    out = str(tmp_path / "mixed.mp4")
+    parts = [(silent, 0.0, 3.0, False), (source_video, 10.0, 3.0, True)]
+    pipeline.run(pipeline.concat_cut_args(parts, 1920, 1080, 60, out), 180)
+    assert pipeline.media_summary(out)["has_audio"]
+
+
+def test_run_timeout_kills_process():
+    cmd = ["python", "-c", "import time; time.sleep(30)"]
+    t = time.monotonic()
+    with pytest.raises(pipeline.PipelineError, match="Timed out"):
+        pipeline.run(cmd, 1)
+    assert time.monotonic() - t < 10
+
+
+@pytest.mark.skipif(not HAVE_FFMPEG, reason="ffmpeg not installed")
+def test_proxy_keeps_timeline(source_video, tmp_path):
+    out = str(tmp_path / "proxy.mp4")
+    pipeline.run(pipeline.proxy_args(source_video, out), 120)
+    info = pipeline.media_summary(out)
+    assert info["height"] == 540 and info["has_audio"]
+    assert abs(info["duration"] - 40.0) < 0.2
