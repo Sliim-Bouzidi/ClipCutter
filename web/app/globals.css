@@ -3,7 +3,7 @@
 @import "../components/videojs/styles/tailwind.css";
 
 :root {
-  --background: #01070f; /* the landing background image's own color */
+  --background: #070707; /* = the graded landing image's black (assets/loading/landing-bg-black@2x.png) */
   --foreground: #e7e9ee;
   color-scheme: dark;
 }
