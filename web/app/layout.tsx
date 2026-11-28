@@ -24,12 +24,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/" aria-label="Clip Cutter home">
             <Logo />
           </Link>
-          <span className="text-xs text-zinc-500">Kick · Twitch · YouTube</span>
+          <span className="hidden text-xs text-zinc-500 sm:inline">Kick · Twitch · YouTube</span>
         </header>
         <UpdateBanner />
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16">{children}</main>
         <footer className="border-t border-white/5 py-6 text-center text-xs text-zinc-500">
-          <nav className="flex justify-center gap-4">
+          <nav className="flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 [&>*]:whitespace-nowrap">
             <Link href="/terms" className="hover:text-zinc-300">Terms of Use</Link>
             <Link href="/dmca" className="hover:text-zinc-300">DMCA / Takedown</Link>
             <Link href="/privacy" className="hover:text-zinc-300">Privacy</Link>
@@ -38,7 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               Source code (AGPL-3.0)
             </a>
           </nav>
-          <p className="mt-2">
+          <p className="mt-2 px-4">
             Only clip content you own or have permission to use. Not affiliated with Kick, Twitch or YouTube.
           </p>
         </footer>

@@ -7,10 +7,10 @@ export default function Home() {
     <div className="space-y-8">
       <LandingBackdrop />
       {/* Room for the mascot in the backdrop (top half of the image). */}
-      <div aria-hidden className="h-[clamp(200px,24vw,420px)]" />
+      <div aria-hidden className="h-[clamp(110px,22vw,420px)]" />
       <div className="space-y-2 text-center">
-        <h1 className="cc-rise text-3xl font-bold tracking-tight sm:text-4xl">Cut the play, not the whole stream.</h1>
-        <p className="cc-rise mx-auto max-w-2xl text-zinc-400 [animation-delay:120ms]">
+        <h1 className="cc-rise text-[1.75rem] leading-tight sm:text-4xl font-bold tracking-tight">Cut the play, not the whole stream.</h1>
+        <p className="cc-rise mx-auto max-w-2xl text-sm text-zinc-400 sm:text-base [animation-delay:120ms]">
           Paste a Kick, Twitch or YouTube link (finished broadcasts or streams that are still live), set start and
           end, and get an exact MP4 up to 1080p60 with AAC audio that opens in CapCut and other editors. Only the
           seconds you need are downloaded.
