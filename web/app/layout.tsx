@@ -5,6 +5,8 @@ import { Logo } from "@/components/Logo";
 import UpdateBanner from "@/components/UpdateBanner";
 import "./globals.css";
 
+const SOURCE_URL = process.env.NEXT_PUBLIC_SOURCE_URL || "https://github.com/Sliim-Bouzidi/ClipCutter";
+
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
@@ -31,6 +33,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/terms" className="hover:text-zinc-300">Terms of Use</Link>
             <Link href="/dmca" className="hover:text-zinc-300">DMCA / Takedown</Link>
             <Link href="/privacy" className="hover:text-zinc-300">Privacy</Link>
+            {/* AGPL-3.0 §13: users of the hosted service are offered the source code. */}
+            <a href={SOURCE_URL} className="hover:text-zinc-300" target="_blank" rel="noopener noreferrer">
+              Source code (AGPL-3.0)
+            </a>
           </nav>
           <p className="mt-2">
             Only clip content you own or have permission to use. Not affiliated with Kick, Twitch or YouTube.
