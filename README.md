@@ -213,7 +213,7 @@ Caddyfile
 
 ## License
 
-Copyright (C) 2026 Sliim Bouzidi.
+Copyright (C) 2026 Slim Bouzidi ([LinkedIn](https://www.linkedin.com/in/slim-bouzidi/), [GitHub](https://github.com/Sliim-Bouzidi)).
 
 Clip Cutter is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You
 may use, modify and self-host it. If you run a modified version as a service that others use over a network,

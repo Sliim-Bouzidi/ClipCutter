@@ -177,8 +177,8 @@ export default function Cutter() {
     <div className="space-y-6">
       <form onSubmit={onProbe} className="flex flex-col gap-3 sm:flex-row">
         <input
-          className="input flex-1 text-base"
-          placeholder="Paste a Kick, Twitch or YouTube link (VOD or live channel)"
+          className="input flex-1 py-3.5 text-base sm:py-2.5"
+          placeholder="Paste a Kick, Twitch or YouTube link"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           inputMode="url"
@@ -186,7 +186,7 @@ export default function Cutter() {
           spellCheck={false}
           aria-label="Video link"
         />
-        <button className="btn-primary sm:w-36" disabled={probing || !url.trim()}>
+        <button className="btn-primary py-3.5 text-base sm:w-36 sm:py-2.5 sm:text-sm" disabled={probing || !url.trim()}>
           {probing ? (
             <span className="flex items-center gap-2">
               <span className="size-3.5 animate-spin rounded-full border-2 border-black/25 border-t-black" aria-hidden />
