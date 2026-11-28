@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, poll, type JobState, type SiteConfig, type Source } from "@/lib/api";
-import { cleanTimeInput, formatBytes, formatTime, parseTime } from "@/lib/time";
+import { cleanTimeInput, formatBytes, formatTime, parseTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
 import Turnstile from "./Turnstile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
@@ -20,7 +20,11 @@ type Preview = {
 };
 type ClipRow = {
   id: number; name: string; start: string; end: string; combine: boolean; preview?: Preview; flash?: string;
+  /** Fields the user has left at least once: only those (or a Cut attempt) can show errors. */
+  touched?: { start?: boolean; end?: boolean };
 };
+type Field = "start" | "end";
+type Issue = { field: Field | "row"; msg: string } | null;
 
 let nextId = 1;
 const newRow = (n: number, start = "", end = ""): ClipRow => ({
@@ -43,6 +47,8 @@ export default function Cutter() {
   const [token, setToken] = useState<string | null>(null);
   const [turnstileKey, setTurnstileKey] = useState(0);
   const flashTimers = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  /** Set when the user presses Cut: from then on every problem is shown, even untouched fields. */
+  const [attempted, setAttempted] = useState(false);
 
   useEffect(() => {
     api<SiteConfig>("/config").then(setConfig).catch(() => setConfig(null));
@@ -99,6 +105,45 @@ export default function Cutter() {
     }
   }, [source, quality]);
 
+  function flash(id: number, msg: string) {
+    update(id, { flash: msg });
+    clearTimeout(flashTimers.current[id]);
+    flashTimers.current[id] = setTimeout(() => update(id, { flash: undefined }), 4000);
+  }
+
+  /**
+   * When a time field loses focus: rewrite it as clean h:mm:ss and fix what's obviously meant
+   * (end before start: swapped; end past the video: moved to its last second).
+   */
+  function commitTime(id: number, field: Field, typed: string) {
+    const found = rows.find((x) => x.id === id);
+    if (!found) return;
+    // Use what is in the field right now (state may be a render behind).
+    const r: ClipRow = { ...found, [field]: cleanTimeInput(typed) };
+    const next: ClipRow = { ...r, touched: { ...r.touched, [field]: true } };
+    const notes: string[] = [];
+    const v = smartParseTime(r[field]);
+    if (v !== null) {
+      next[field] = formatTime(v);
+      let s = smartParseTime(next.start);
+      let e = smartParseTime(next.end);
+      if (s !== null && e !== null && e < s) {
+        [s, e] = [e, s];
+        next.start = formatTime(s);
+        next.end = formatTime(e);
+        notes.push("Swapped start and end");
+      }
+      const dur = source?.duration;
+      if (dur && e !== null && e > dur) {
+        e = Math.floor(dur);
+        next.end = formatTime(e);
+        notes.push(`End moved to the end of the video (${formatTime(e)})`);
+      }
+    }
+    update(id, { start: next.start, end: next.end, touched: next.touched });
+    if (notes.length) flash(id, notes.join(" · "));
+  }
+
   /** "Set start/end here" from the preview player: keeps the other end sensible. */
   function setHere(row: ClipRow, kind: Mark, t: number) {
     const s = parseTime(row.start);
@@ -111,10 +156,8 @@ export default function Cutter() {
       patch.end = formatTime(t);
       if (s === null || s >= t) patch.start = formatTime(Math.max(0, t - 30));
     }
-    patch.flash = `${kind === "start" ? "Start" : "End"} set to ${formatTime(t)}`;
     update(row.id, patch);
-    clearTimeout(flashTimers.current[row.id]);
-    flashTimers.current[row.id] = setTimeout(() => update(row.id, { flash: undefined }), 4000);
+    flash(row.id, `${kind === "start" ? "Start" : "End"} set to ${formatTime(t)}`);
   }
 
   function lastSeconds(row: ClipRow, secs: number) {
@@ -123,31 +166,45 @@ export default function Cutter() {
     update(row.id, { start: formatTime(Math.max(0, end - secs)), end: formatTime(end) });
   }
 
-  // Client-side validation mirrors the server's, so limits show up before submitting.
-  const rowIssues = rows.map((r) => {
-    const s = parseTime(r.start);
-    const e = parseTime(r.end);
-    if (!r.start && !r.end) return "Enter start and end.";
-    if (s === null) return "Invalid start time. Use h:mm:ss, e.g. 1:02:03.";
-    if (e === null) return "Invalid end time. Use h:mm:ss, e.g. 1:02:33.";
-    if (e <= s) return "End must be after start.";
+  // Client-side validation mirrors the server's. `issueFor(r, true)` is what the user sees (only for fields
+  // they have left, or everything after a Cut attempt); `issueFor(r, false)` decides whether Cut may go.
+  function issueFor(r: ClipRow, gated: boolean): Issue {
+    const show = (f: Field) => !gated || attempted || !!r.touched?.[f];
+    const s = smartParseTime(r.start);
+    const e = smartParseTime(r.end);
+    const dur = source?.duration;
+    if (!r.start.trim()) return show("start") ? { field: "start", msg: "Add a start time." } : null;
+    if (s === null) return show("start") ? { field: "start", msg: "Can't read this start time. Try h:mm:ss, e.g. 1:02:03." } : null;
+    if (dur && s >= dur)
+      return show("start") ? { field: "start", msg: `Start is after the end of the video (it is ${formatTime(dur)} long).` } : null;
+    if (!r.end.trim()) return show("end") ? { field: "end", msg: "Add an end time." } : null;
+    if (e === null) return show("end") ? { field: "end", msg: "Can't read this end time. Try h:mm:ss, e.g. 1:02:33." } : null;
+    if (e <= s) return show("end") ? { field: "end", msg: "The clip needs some length: the end is the same as the start." } : null;
     if (limits && e - s > limits.max_clip_seconds)
-      return `Too long: ${Math.round(e - s)} s (max ${limits.max_clip_seconds} s per clip).`;
-    if (source?.duration && s >= source.duration) return "Start is past the end of the video.";
+      return show("end") || show("start")
+        ? { field: "row", msg: `This clip is ${formatTime(e - s)} long; the maximum is ${formatTime(limits.max_clip_seconds)} per clip.` }
+        : null;
     return null;
-  });
+  }
+  const rowIssues = rows.map((r) => issueFor(r, true));
+  const rowBlocking = rows.map((r) => issueFor(r, false));
   const total = rows.reduce((acc, r) => {
-    const s = parseTime(r.start), e = parseTime(r.end);
+    const s = smartParseTime(r.start), e = smartParseTime(r.end);
     return s !== null && e !== null && e > s ? acc + (e - s) : acc;
   }, 0);
   const totalTooLong = !!limits && total > limits.max_job_total_seconds;
   const needsCaptcha = !!config?.turnstile_site_key;
   const busyJob = job && (job.status === "queued" || job.status === "running");
-  const canCut = !!source && source.seekable && rowIssues.every((x) => x === null) && !totalTooLong
-    && !submitting && !busyJob && (!needsCaptcha || !!token);
+  // Cut stays pressable so a press can reveal what's missing; it only goes ahead when nothing blocks.
+  const canCut = !!source && source.seekable && !submitting && !busyJob && (!needsCaptcha || !!token);
+  const allValid = rowBlocking.every((x) => x === null) && !totalTooLong;
 
   async function onCut() {
     if (!source) return;
+    if (!allValid) {
+      setAttempted(true);
+      return;
+    }
     setJobError(null);
     setSubmitting(true);
     setJob(null);
@@ -156,7 +213,8 @@ export default function Cutter() {
         source_id: source.source_id,
         quality,
         turnstile_token: token,
-        clips: rows.map((r, i) => ({ name: r.name, start: r.start, end: r.end,
+        clips: rows.map((r, i) => ({ name: r.name,
+          start: smartParseTime(r.start) ?? r.start, end: smartParseTime(r.end) ?? r.end,
           combine_with_next: r.combine && i < rows.length - 1 })),
       });
       setSubmitting(false);
@@ -253,11 +311,17 @@ export default function Cutter() {
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_8rem_8rem_auto]">
                 <input className="input col-span-2 sm:col-span-1" value={row.name} maxLength={60}
                   onChange={(e) => update(row.id, { name: e.target.value })} aria-label="Clip name" placeholder="Name" />
-                <input className="input font-mono" value={row.start} placeholder="Start 1:02:03"
+                <input className={`input font-mono ${rowIssues[i]?.field === "start" ? "border-red-500/60" : ""}`}
+                  value={row.start} placeholder="Start 1:02:03"
                   onChange={(e) => update(row.id, { start: cleanTimeInput(e.target.value) })}
+                  onBlur={(e) => commitTime(row.id, "start", e.currentTarget.value)}
+                  aria-invalid={rowIssues[i]?.field === "start"}
                   inputMode="decimal" autoComplete="off" spellCheck={false} aria-label="Start" />
-                <input className="input font-mono" value={row.end} placeholder="End 1:02:33"
+                <input className={`input font-mono ${rowIssues[i]?.field === "end" ? "border-red-500/60" : ""}`}
+                  value={row.end} placeholder="End 1:02:33"
                   onChange={(e) => update(row.id, { end: cleanTimeInput(e.target.value) })}
+                  onBlur={(e) => commitTime(row.id, "end", e.currentTarget.value)}
+                  aria-invalid={rowIssues[i]?.field === "end"}
                   inputMode="decimal" autoComplete="off" spellCheck={false} aria-label="End" />
                 <button type="button" className="btn-ghost col-span-2 sm:col-span-1" disabled={rows.length === 1}
                   onClick={() => setRows((rs) => rs.filter((r) => r.id !== row.id))}>Remove</button>
@@ -290,7 +354,7 @@ export default function Cutter() {
                   {source.is_live ? " Live replays often run ~7 s behind the live player, so checking helps." : ""}
                 </p>
               )}
-              {rowIssues[i] && (row.start || row.end) && <p className="text-sm text-red-400">{rowIssues[i]}</p>}
+              {rowIssues[i] && <p className="text-sm text-red-400" role="alert">{rowIssues[i]!.msg}</p>}
               {row.preview && (
                 <PreviewPanel p={row.preview} quality={quality}
                   onSet={(kind, t) => setHere(row, kind, t)}
@@ -333,34 +397,46 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
   const [playhead, setPlayhead] = useState<number | null>(null);
   const abs = p.base !== undefined && playhead !== null ? p.base + playhead : p.at;
   return (
-    <div className="cc-rise overflow-hidden rounded-lg border border-white/10 bg-black/40">
-      <div className="flex items-center justify-between gap-2 border-b border-white/5 px-3 py-2 text-xs text-zinc-400">
-        <span>Around the {p.kind} · {formatTime(Math.max(0, p.at - 8))} → {formatTime(p.at + 8)}</span>
-        <button type="button" onClick={onClose} className="rounded px-2 py-0.5 hover:bg-white/10 hover:text-white">
-          Close
+    <div className="cc-rise space-y-2">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-zinc-400">
+          Around the <span className="font-medium text-zinc-200">{p.kind}</span>
+          <span className="ml-2 font-mono text-zinc-500">
+            {formatTime(Math.max(0, p.at - 8))} → {formatTime(p.at + 8)}
+          </span>
+        </span>
+        <button type="button" onClick={onClose} aria-label="Close preview" title="Close"
+          className="grid size-7 place-items-center rounded-full text-zinc-500 transition hover:bg-white/10 hover:text-white">
+          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
         </button>
       </div>
       {p.status === "loading" && (
-        <div className="flex aspect-video items-center justify-center gap-3 text-sm text-zinc-400">
-          <span className="size-4 animate-spin rounded-full border-2 border-white/20 border-t-brand" aria-hidden />
-          Loading the 16 s around {formatTime(p.at)} at {quality}… (about 15–20 s)
+        <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-xl bg-white/[0.03] px-6 text-center text-sm text-zinc-400">
+          <span className="size-5 animate-spin rounded-full border-2 border-white/15 border-t-brand" aria-hidden />
+          <span>Loading the 16 s around {formatTime(p.at)} at {quality}</span>
+          <span className="text-xs text-zinc-500">About 15–20 seconds</span>
         </div>
       )}
-      {p.status === "error" && <p className="p-3 text-sm text-red-400">{p.error}</p>}
+      {p.status === "error" && (
+        <p className="rounded-xl bg-red-500/10 px-3 py-2.5 text-sm text-red-300">{p.error}</p>
+      )}
       {p.status === "done" && p.url && (
         <>
-          <ClipPlayer src={p.url} poster={p.poster} initialTime={p.at - (p.base ?? 0)}
-            onTime={setPlayhead} className="rounded-none" />
-          <div className="flex flex-wrap items-center gap-2 p-3">
-            <span className="font-mono text-sm text-white">{formatTime(abs)}</span>
-            <span className="text-xs text-zinc-500">Play or drag to the exact moment, then:</span>
+          <ClipPlayer src={p.url} poster={p.poster} initialTime={p.at - (p.base ?? 0)} onTime={setPlayhead} />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
+            <div className="leading-tight">
+              <div className="font-mono text-lg font-semibold text-white">{formatTime(abs)}</div>
+              <div className="text-[11px] text-zinc-500">Play or drag to the exact moment</div>
+            </div>
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={() => onSet("start", abs)}
-                className={p.kind === "start" ? "btn-primary py-1.5" : "btn-ghost py-1.5"}>
+                className={p.kind === "start" ? "btn-primary py-2" : "btn-ghost py-2"}>
                 Set start here
               </button>
               <button type="button" onClick={() => onSet("end", abs)}
-                className={p.kind === "end" ? "btn-primary py-1.5" : "btn-ghost py-1.5"}>
+                className={p.kind === "end" ? "btn-primary py-2" : "btn-ghost py-2"}>
                 Set end here
               </button>
             </div>
@@ -375,11 +451,11 @@ function JobView({ job }: { job: JobState }) {
   const pct = Math.round((job.progress || 0) * 100);
   return (
     <section className="card cc-rise space-y-4" aria-live="polite">
+      {job.status !== "done" && (<>
       <div className="flex items-center justify-between text-sm">
         <span className="font-medium">
           {job.status === "queued" && (job.queue_position ? `In queue, position ${job.queue_position}` : "In queue…")}
           {job.status === "running" && (job.stage || "Working…")}
-          {job.status === "done" && "Done"}
           {job.status === "error" && "Failed"}
         </span>
         <span className="font-mono text-zinc-400">{pct}%</span>
@@ -388,6 +464,7 @@ function JobView({ job }: { job: JobState }) {
         <div className={`h-full transition-all duration-500 ${job.status === "error" ? "bg-red-500" : "bg-brand"} ${job.status === "running" || job.status === "queued" ? "cc-shimmer" : ""}`}
           style={{ width: `${job.status === "error" ? 100 : pct}%` }} />
       </div>
+      </>)}
       {job.outputs?.length > 0 && (
         <ul className="space-y-4">
           {job.outputs.map((o) => (

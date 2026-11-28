@@ -49,3 +49,43 @@ export function formatBytes(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/**
+ * Forgiving parse used when a time field loses focus, so the field can be rewritten in clean h:mm:ss.
+ * Understands what people actually type: "2:00:31", "02:00:31", "020031" / "2 00 31" (h mm ss),
+ * "130" / "1 30" (m ss), "2.00.31", "1h2m3s", "90" (seconds) and overflow such as "1:75" (= 2:15).
+ * Returns seconds, or null if it really can't be read.
+ */
+export function smartParseTime(raw: string): number | null {
+  const c = cleanTimeInput(raw);
+  if (!c) return null;
+  const num = c.match(/^(\d+)(\.\d+)?$/);
+  if (num) {
+    const d = num[1];
+    const frac = num[2] ? Number(num[2]) : 0;
+    if (d.length >= 5) {
+      const h = Number(d.slice(0, -4)), m = Number(d.slice(-4, -2)), s = Number(d.slice(-2));
+      if (m < 60 && s < 60) return h * 3600 + m * 60 + s + frac;
+    } else if (d.length >= 3) {
+      const m = Number(d.slice(0, -2)), s = Number(d.slice(-2));
+      if (s < 60) return m * 60 + s + frac;
+    }
+    return Number(d) + frac;
+  }
+  if (!c.includes(":") && (c.match(/\./g) || []).length >= 2) {
+    const p = c.split(".");
+    if (p.length === 3 || p.length === 4) {
+      const [h, m, s] = p.map(Number);
+      const frac = p.length === 4 ? Number(`0.${p[3]}`) : 0;
+      if ([h, m, s].every((n) => Number.isFinite(n))) return h * 3600 + m * 60 + s + frac;
+    }
+    return null;
+  }
+  if (c.includes(":")) {
+    const p = c.split(":").filter((x) => x !== "");
+    if (p.length < 1 || p.length > 3 || !p.every((x) => /^\d+(\.\d+)?$/.test(x))) return null;
+    // Positional sum, so overflow like 1:75 becomes 2:15.
+    return p.map(Number).reduce((acc, n) => acc * 60 + n, 0);
+  }
+  return parseTime(c);
+}

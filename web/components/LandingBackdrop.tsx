@@ -1,5 +1,5 @@
 /**
- * The landing backdrop (assets/loading/Cute 3D Mascot Cutting Glowing Film Strip@2x (Real-ESRGAN).png), pinned to the top of
+ * The landing backdrop (assets/loading/landing-bg-black@2x.png: the Real-ESRGAN 2x upscale, graded to neutral black), pinned to the top of
  * the page behind everything. The picture itself never moves; only a soft glow in each platform's brand
  * colour breathes behind its tile.
  *
