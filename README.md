@@ -210,3 +210,17 @@ docker-compose.prod.yml  + Caddy/HTTPS
 Caddyfile
 .github/workflows/build.yml
 ```
+
+## License
+
+Copyright (C) 2026 Sliim Bouzidi.
+
+Clip Cutter is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You
+may use, modify and self-host it. If you run a modified version as a service that others use over a network,
+you must offer those users the source code of your version (the site footer links to it; point
+`NEXT_PUBLIC_SOURCE_URL` at your fork).
+
+Third-party parts keep their own licenses: the video player skin is from [Video.js](https://videojs.org)
+(Apache-2.0); player icons are [Solar](https://icon-sets.iconify.design/solar/) by 480 Design
+(CC BY 4.0); yt-dlp (Unlicense) and FFmpeg (LGPL/GPL) run inside the backend image.
+
