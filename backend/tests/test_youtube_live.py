@@ -67,11 +67,12 @@ def test_download_older_than_window_explains(tmp_path, monkeypatch):
 
 
 def test_resolve_last_from_the_live_edge(monkeypatch):
-    from clipper import store, tasks
+    from clipper import store, tasks, ytdlp
     monkeypatch.setattr(store, "now", lambda: 1000)
+    monkeypatch.setattr(ytdlp, "published_length", lambda url, q: None)  # no playlist: fall back to the estimate
     clips = [{"name": "Last 30 s", "last": 30, "start": None, "end": None}, {"name": "x", "start": 5, "end": 9}]
     # Kick/Twitch live: looked up at 600 s, 100 s ago -> edge 700 s, minus the replay margin.
-    kick = {"is_live": True, "duration": 600, "probed_at": 900}
+    kick = {"is_live": True, "duration": 600, "probed_at": 900, "url": "u"}
     out = tasks.resolve_last(clips, kick, "1080p60")
     assert (out[0]["start"], out[0]["end"]) == (660.0, 690.0) and out[1] == clips[1]
     # A finished video: the last 30 s of it.
@@ -81,3 +82,15 @@ def test_resolve_last_from_the_live_edge(monkeypatch):
     yt = {"youtube_live": True, "stream_start": 1, "url": "u", "is_live": True}
     out = tasks.resolve_last(clips, yt, "1080p60")
     assert (out[0]["start"], out[0]["end"]) == (3590.0, 3609.5)
+
+
+
+def test_live_kick_twitch_end_at_what_is_published(monkeypatch):
+    from clipper import store, tasks, ytdlp
+    monkeypatch.setattr(store, "now", lambda: 1000)
+    # The estimate says ~700 s, but the replay playlist only holds 650 s so far.
+    monkeypatch.setattr(ytdlp, "published_length", lambda url, q: 650.0)
+    src = {"is_live": True, "duration": 600, "probed_at": 900, "url": "u"}
+    assert tasks.available_length(src, "1080p60") == 648.0
+    out = tasks.resolve_last([{"name": "Last 30 s", "last": 30, "start": None, "end": None}], src, "1080p60")
+    assert (out[0]["start"], out[0]["end"]) == (618.0, 648.0)

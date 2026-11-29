@@ -16,7 +16,7 @@ Free, open-source clip cutter for **Kick, Twitch and YouTube**, including stream
 Paste a link, pick the seconds, get an exact MP4 (H.264 + AAC, up to 1080p60) that opens in CapCut, Premiere
 and other editors. Use the hosted site or run your own copy with Docker.
 
-**▶ Use it now: [clipcutter.swedencentral.cloudapp.azure.com](https://clipcutter.swedencentral.cloudapp.azure.com)**
+**Use it now: [clipcutter.swedencentral.cloudapp.azure.com](https://clipcutter.swedencentral.cloudapp.azure.com)**
 
 <table>
   <tr>
@@ -51,7 +51,7 @@ ffmpeg. The whole stream is never downloaded.
 
 ```mermaid
 flowchart LR
-    U(["👤 Browser"]) -->|"HTTPS"| C["Caddy<br/><sub>prod only: TLS</sub>"]
+    U(["Browser"]) -->|"HTTPS"| C["Caddy<br/><sub>prod only: TLS</sub>"]
     C -->|"/*"| W["web<br/><sub>Next.js UI</sub>"]
     C -->|"/api/*"| A["api<br/><sub>FastAPI: validate,<br/>limit, enqueue</sub>"]
     W -.->|"/api/* (local dev proxy)"| A
@@ -107,13 +107,13 @@ flowchart TD
     L["Pasted link"] --> K{"Which site?"}
     K -->|"Kick channel"| K1["List the channel's videos"]
     K1 --> K2{"An entry with<br/>is_live: true?"}
-    K2 -->|"yes"| K3["✅ Clip its seekable live replay<br/><sub>clock ~7 s behind the player: use Preview clip</sub>"]
-    K2 -->|"no"| K4["❌ Not live: paste a VOD link"]
+    K2 -->|"yes"| K3["Yes: clip its seekable live replay<br/><sub>clock ~7 s behind the player: use Preview clip</sub>"]
+    K2 -->|"no"| K4["No: not live, paste a VOD link"]
     K -->|"Twitch channel"| T1{"In-progress archive VOD?<br/><sub>needs 'store past broadcasts'</sub>"}
-    T1 -->|"yes"| T2["✅ Clip the archive"]
-    T1 -->|"no"| T3["❌ Explain: no replay yet"]
-    K -->|"YouTube live"| Y1["⚠️ Clip its recent part from the HLS window<br/><sub>~30 s from a datacenter, ~1 h from a home IP; older: wait for the replay</sub>"]
-    K -->|"Any VOD / replay"| V1["✅ Clip normally"]
+    T1 -->|"yes"| T2["Yes: clip the archive"]
+    T1 -->|"no"| T3["No: explain there is no replay yet"]
+    K -->|"YouTube live"| Y1["Partly: clip its recent part from the HLS window<br/><sub>~30 s from a datacenter, ~1 h from a home IP; older: wait for the replay</sub>"]
+    K -->|"Any VOD / replay"| V1["Yes: clip normally"]
 ```
 
 | Site | How live clipping works |
@@ -332,7 +332,7 @@ absorbs keyframe and segment boundaries, so the first frame of the MP4 is exactl
 flowchart LR
     subgraph D["downloaded by yt-dlp --download-sections"]
         direction LR
-        P1["8 s padding"] --- K["✂️ your clip<br/>start → end"] --- P2["8 s padding"]
+        P1["8 s padding"] --- K["your clip<br/>start → end"] --- P2["8 s padding"]
     end
     D --> E["ffmpeg -ss offset -t length<br/>libx264 CRF 18 · AAC 192k · faststart"] --> O(["exact MP4"])
     style K fill:#0d1f14,stroke:#1fe65a,color:#e7e9ee

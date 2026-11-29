@@ -161,11 +161,16 @@ _TIME_RE = re.compile(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)")
 _OUT_TIME_RE = re.compile(r"out_time_us=(\d+)")
 
 
-def run(cmd: list[str], timeout: float, on_seconds: Callable[[float], None] | None = None) -> str:
+STALL_SECONDS = 120
+
+
+def run(cmd: list[str], timeout: float, on_seconds: Callable[[float], None] | None = None,
+        stall_after: float | None = STALL_SECONDS) -> str:
     """Run a command (argument list, never a shell) with a hard timeout.
 
-    Calls ``on_seconds`` with the media time reached, parsed from ffmpeg output.
-    Returns the tail of the combined output for error reporting.
+    Calls ``on_seconds`` with the media time reached, parsed from ffmpeg output. When it is given, a
+    command whose media time stops advancing for ``stall_after`` seconds is stopped too (a live replay
+    asked for seconds it hasn't published waits for them otherwise). Returns the output's tail.
     """
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     killed = threading.Event()
@@ -176,6 +181,24 @@ def run(cmd: list[str], timeout: float, on_seconds: Callable[[float], None] | No
 
     timer = threading.Timer(timeout, _kill)
     timer.start()
+    stalled = threading.Event()
+    progress_state = {"best": -1.0, "at": time.monotonic()}
+
+    def _report(t: float) -> None:
+        if t > progress_state["best"] + 0.01:
+            progress_state["best"], progress_state["at"] = t, time.monotonic()
+        on_seconds(t)  # type: ignore[misc]
+
+    def _watch() -> None:
+        while proc.poll() is None and not killed.is_set():
+            if time.monotonic() - progress_state["at"] > stall_after:  # type: ignore[operator]
+                stalled.set()
+                _kill()
+                return
+            time.sleep(1)
+
+    if on_seconds and stall_after:
+        threading.Thread(target=_watch, daemon=True).start()
     tail: deque[str] = deque(maxlen=40)
     buf = b""
     try:
@@ -194,12 +217,12 @@ def run(cmd: list[str], timeout: float, on_seconds: Callable[[float], None] | No
                 if on_seconds:
                     m = _OUT_TIME_RE.search(line)
                     if m:
-                        on_seconds(int(m.group(1)) / 1_000_000)
+                        _report(int(m.group(1)) / 1_000_000)
                         continue
                     m = _TIME_RE.search(line)
                     if m:
                         h, mi, s = m.groups()
-                        on_seconds(int(h) * 3600 + int(mi) * 60 + float(s))
+                        _report(int(h) * 3600 + int(mi) * 60 + float(s))
         proc.wait()
     finally:
         timer.cancel()
@@ -207,6 +230,9 @@ def run(cmd: list[str], timeout: float, on_seconds: Callable[[float], None] | No
             proc.kill()
             proc.wait()
     output = "\n".join(tail)
+    if stalled.is_set():
+        raise PipelineError("The download stopped making progress (a live stream may not have published "
+                            "those seconds yet). Try again in a minute.")
     if killed.is_set():
         raise PipelineError("Timed out.")
     if proc.returncode != 0:

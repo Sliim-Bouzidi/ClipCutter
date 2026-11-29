@@ -96,7 +96,7 @@ def preview_task(preview_id: str, source_id: str, at: float, quality: str, until
         if not src:
             raise pipeline.PipelineError("This link expired; paste it again.")
         end = until if until and until > at else at
-        sec = pipeline.plan_section(at, end, store.current_duration(src), pad=PREVIEW_PAD)
+        sec = pipeline.plan_section(at, end, available_length(src, quality), pad=PREVIEW_PAD)
         span = sec.end - sec.start
         part, part_start = pipeline.download_part(src["url"], quality, sec, work, "pv", 120 + span * 2, live=src)
         out_dir = os.path.join(settings.output_dir, preview_id)
@@ -127,7 +127,22 @@ def _short(msg: str) -> str:
 LIVE_EDGE_MARGIN = 10
 
 
-def resolve_last(clips: list[dict], src: dict, quality: str) -> list[dict]:
+def available_length(src: dict, quality: str) -> float | None:
+    """How much of the source can be downloaded right now.
+
+    Kick/Twitch still live: what the replay playlist really holds (it lags the live player by a varying
+    amount); asking past it makes the download wait for seconds that don't exist yet. Others: as known.
+    """
+    if src.get("is_live") and not src.get("youtube_live"):
+        published = ytdlp.published_length(src["url"], quality)
+        if published:
+            return published - 2
+        length = store.current_duration(src)
+        return length - LIVE_EDGE_MARGIN if length else None
+    return store.current_duration(src)
+
+
+def resolve_last(clips: list[dict], src: dict, quality: str, available: float | None = None) -> list[dict]:
     """Turn "the last N seconds" clips into real times, from the live edge as it is right now."""
     if not any(c.get("last") for c in clips):
         return clips
@@ -139,8 +154,7 @@ def resolve_last(clips: list[dict], src: dict, quality: str) -> list[dict]:
         edge -= 0.5
     else:
         oldest = 0.0
-        length = store.current_duration(src) or 0.0
-        edge = length - LIVE_EDGE_MARGIN if src.get("is_live") else length
+        edge = available if available is not None else (available_length(src, quality) or 0.0)
     out = []
     for c in clips:
         if c.get("last"):
@@ -177,7 +191,8 @@ def cut_task(job_id: str) -> None:
         src = store.get_json(f"source:{job['source_id']}")
         if not src:
             raise pipeline.PipelineError("This link expired; paste it again.")
-        resolved = resolve_last(job["clips"], src, job["quality"])
+        available = available_length(src, job["quality"])
+        resolved = resolve_last(job["clips"], src, job["quality"], available)
         if resolved is not job["clips"]:
             store.update_json(key, clips=resolved)
         clips = [pipeline.Clip(c["name"], c["start"], c["end"], c.get("combine_with_next", False),
@@ -201,7 +216,7 @@ def cut_task(job_id: str) -> None:
             name = pipeline.safe_filename(group[0].name if len(group) == 1 else
                                           "_".join(c.name for c in group), f"clip_{gi + 1}")
             fname = f"{gi + 1:02d}_{name}.mp4"
-            summary = pipeline.cut_group(src["url"], job["quality"], store.current_duration(src), group, work,
+            summary = pipeline.cut_group(src["url"], job["quality"], available, group, work,
                                          os.path.join(out_dir, fname), deadline, progress, f"g{gi}", live=src)
             outputs.append({
                 "name": label, "file": fname,
