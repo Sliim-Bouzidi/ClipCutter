@@ -320,5 +320,6 @@ def get_file(job_id: str, filename: str, exp: int, sig: str, dl: int = 0):
         raise HTTPException(404, "File expired or not found.")
     media = "video/mp4" if filename.endswith(".mp4") else "image/jpeg"
     if dl:
-        return FileResponse(path, media_type=media, filename=filename)
+        # Stored as "01_<name>.mp4" (unique per job); the user gets just "<name>.mp4".
+        return FileResponse(path, media_type=media, filename=re.sub(r"^\d{2}_", "", filename))
     return FileResponse(path, media_type=media, headers={"Cache-Control": "private, max-age=600"})

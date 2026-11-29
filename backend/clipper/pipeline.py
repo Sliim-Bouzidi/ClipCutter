@@ -144,8 +144,8 @@ def concat_cut_args(parts: list[tuple[str, float, float, bool]], width: int, hei
 def proxy_args(part: str, out: str) -> list[str]:
     """Light, fast-to-load copy of a downloaded window for scrubbing (same timeline as the part)."""
     return [FFMPEG_BIN, "-hide_banner", "-nostdin", "-y", "-i", part,
-            "-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=-2:540",
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p",
+            "-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=-2:720",
+            "-c:v", "libx264", "-preset", "superfast", "-crf", "23", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out]
 
 

@@ -428,7 +428,7 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
             <div className="leading-tight">
               <div className="font-mono text-lg font-semibold text-white">{formatTime(abs)}</div>
-              <div className="text-[11px] text-zinc-500">Play or drag to the exact moment</div>
+              <div className="text-[11px] text-zinc-500">Play or drag to the exact moment · 720p preview, your clip is {quality}</div>
             </div>
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={() => onSet("start", abs)}
@@ -479,7 +479,7 @@ function JobView({ job }: { job: JobState }) {
                 </div>
                 <div className="flex gap-2">
                   <SaveAsButton url={o.url} file={o.file} />
-                  <a className="btn-primary" href={`${o.url}&dl=1`} download={o.file}>Download MP4</a>
+                  <a className="btn-primary" href={`${o.url}&dl=1`} download={o.file.replace(/^\d+_/, "")}>Download MP4</a>
                 </div>
               </div>
             </li>
