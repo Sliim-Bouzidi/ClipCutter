@@ -143,7 +143,8 @@ def test_cookies_are_passed_as_a_writable_copy(tmp_path, monkeypatch):
     src = tmp_path / "cookies.txt"
     src.write_text("# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tx\n")
     os.chmod(src, stat.S_IREAD)  # mounted read-only on the server
-    monkeypatch.setattr(ytdlp, "settings", dataclasses.replace(ytdlp.settings, ytdlp_cookies_file=str(src)))
+    monkeypatch.setattr(ytdlp, "settings", dataclasses.replace(ytdlp.settings, ytdlp_cookies_file=str(src),
+                                                               data_dir=str(tmp_path / "data")))
     args = ytdlp.base_args()
     used = args[args.index("--cookies") + 1]
     assert used != str(src) and os.access(used, os.W_OK)
@@ -222,3 +223,49 @@ def test_format_args_pick_the_named_class_first():
     sel = ytdlp.format_args("1080p30")[1]
     assert sel.startswith("bv*[format_note^=1080p]+ba/")
     assert "[height<=1080]" in sel
+
+def _cookie(name, value):
+    return f".youtube.com\tTRUE\t/\tTRUE\t0\t{name}\t{value}\n"
+
+
+HEADER = "# Netscape HTTP Cookie File\n"
+
+
+def _yt_dlp_saves(path, text, when):
+    """What yt-dlp does when it exits: rewrite its cookie file."""
+    import os
+    with open(path, "w") as f:
+        f.write(text)
+    os.utime(path, (when, when))
+
+
+def test_cookies_keep_what_google_rotated_across_restarts(tmp_path, monkeypatch):
+    import dataclasses
+    src = tmp_path / "cookies.txt"
+    src.write_text(HEADER + _cookie("SID", "a") + _cookie("PSIDTS", "old"))
+    monkeypatch.setattr(ytdlp, "settings", dataclasses.replace(ytdlp.settings, ytdlp_cookies_file=str(src),
+                                                               data_dir=str(tmp_path / "data")))
+    first = ytdlp.cookies_copy()
+    assert "PSIDTS\told" in open(first).read()
+    _yt_dlp_saves(first, HEADER + _cookie("SID", "a") + _cookie("PSIDTS", "new"), time.time() + 5)
+    # The next run (e.g. after a deploy rewrote the same exported file) starts from the rotated cookies.
+    src.write_text(src.read_text())
+    second = ytdlp.cookies_copy()
+    assert "PSIDTS\tnew" in open(second).read()
+    # A run that got logged out does not overwrite the jar.
+    _yt_dlp_saves(second, HEADER + _cookie("PREF", "x"), time.time() + 10)
+    assert "PSIDTS\tnew" in open(ytdlp.cookies_copy()).read()
+
+
+def test_newly_exported_cookies_replace_the_jar(tmp_path, monkeypatch):
+    import dataclasses
+    src = tmp_path / "cookies.txt"
+    src.write_text(HEADER + _cookie("SID", "old-account"))
+    monkeypatch.setattr(ytdlp, "settings", dataclasses.replace(ytdlp.settings, ytdlp_cookies_file=str(src),
+                                                               data_dir=str(tmp_path / "data")))
+    running = ytdlp.cookies_copy()
+    src.write_text(HEADER + _cookie("SID", "fresh"))
+    assert "fresh" in open(ytdlp.cookies_copy()).read()
+    # A run that started on the old cookies and finishes later must not bring them back.
+    _yt_dlp_saves(running, HEADER + _cookie("SID", "old-account"), time.time() + 5)
+    assert "fresh" in open(ytdlp.cookies_copy()).read()

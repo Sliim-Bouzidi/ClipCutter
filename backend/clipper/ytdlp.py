@@ -6,12 +6,14 @@ picked from an allow-list; no free-form yt-dlp options are ever accepted.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -26,21 +28,111 @@ class SourceError(RuntimeError):
     """User-facing problem with a source (offline, private, not seekable…)."""
 
 
-def cookies_copy() -> str | None:
-    """A private, writable copy of the configured cookies file, or None.
+LOGIN_COOKIES = {"SID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO"}
 
-    yt-dlp writes the cookie jar back when it finishes, and the real file is mounted read-only
-    (./secrets:/secrets:ro). Netscape cookie files are scoped by domain, so YouTube cookies are only
-    ever sent to YouTube. The copy is refreshed whenever the original changes.
+
+def _cookie_dir() -> str:
+    return os.path.join(settings.data_dir, "cookies")
+
+
+def _logged_in(path: str) -> bool:
+    """True when a cookies.txt still holds the YouTube login (Google deletes it when it ends the session)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            names = {ln.split("\t")[5] for ln in f if ln.count("\t") >= 6 and "youtube.com" in ln.split("\t")[0]}
+    except OSError:
+        return False
+    return bool(names & LOGIN_COOKIES)
+
+
+def _atomic_copy(src: str, dst: str) -> None:
+    tmp = f"{dst}.{os.getpid()}.tmp"
+    shutil.copyfile(src, tmp)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, dst)
+
+
+def _save_back(runs: str, jar: str, seed: str) -> None:
+    """Fold the cookies finished yt-dlp runs saved into the shared jar, newest last.
+
+    Each run gets its own copy with mtime 0; yt-dlp rewrites it when it exits, so a newer mtime means
+    the run is over. Its cookies (with whatever Google rotated) become the jar if they are newer and
+    still logged in. Runs started from older exported cookies are ignored (names carry the seed). A
+    rename claims a file, so two processes never handle the same one.
+    """
+    try:
+        entries = sorted(os.scandir(runs), key=lambda e: e.stat().st_mtime)
+    except OSError:
+        return
+    now = time.time()
+    for e in entries:
+        if not e.name.endswith(".txt"):
+            continue
+        try:
+            st = e.stat()
+            if not e.name.startswith(f"run-{seed}-"):  # from cookies that were replaced since
+                if now - st.st_ctime > 86400:
+                    os.remove(e.path)
+                continue
+            if st.st_mtime < 1:  # still running (or never saved): drop after a day
+                if now - st.st_ctime > 86400:
+                    os.remove(e.path)
+                continue
+            claimed = e.path + ".claim"
+            os.rename(e.path, claimed)
+        except OSError:
+            continue
+        try:
+            jar_mtime = os.path.getmtime(jar) if os.path.exists(jar) else 0
+            if st.st_mtime >= jar_mtime and _logged_in(claimed):
+                _atomic_copy(claimed, jar)
+                os.utime(jar, (st.st_mtime, st.st_mtime))
+        except OSError:
+            pass
+        finally:
+            try:
+                os.remove(claimed)
+            except OSError:
+                pass
+
+
+def cookies_copy() -> str | None:
+    """A private, writable copy of the latest YouTube cookies for one yt-dlp run, or None.
+
+    Google rotates login cookies as they are used and ends the session when an old set comes back.
+    So the cookies live in one jar on the data volume (kept across deploys and restarts): every run
+    starts from the jar and its saved cookies go back into it. The configured file (written from the
+    YTDLP_COOKIES secret on each deploy, mounted read-only) only reseeds the jar when its content
+    changes, i.e. when new cookies were exported. Cookies are scoped by domain: only sent to YouTube.
     """
     src = settings.ytdlp_cookies_file
     if not src or not os.path.isfile(src):
         return None
-    dst = os.path.join(tempfile.gettempdir(), f"clipcutter-cookies-{os.getpid()}.txt")
+    base = _cookie_dir()
+    runs = os.path.join(base, "runs")
+    jar = os.path.join(base, "jar.txt")
+    seed_mark = os.path.join(base, "seed.sha256")
     try:
-        if not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst):
-            shutil.copyfile(src, dst)
-            os.chmod(dst, 0o600)
+        os.makedirs(runs, mode=0o700, exist_ok=True)
+        with open(src, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        try:
+            with open(seed_mark, encoding="ascii") as f:
+                known = f.read().strip()
+        except OSError:
+            known = ""
+        if known != digest or not os.path.exists(jar):
+            _atomic_copy(src, jar)
+            with open(seed_mark + ".tmp", "w", encoding="ascii") as f:
+                f.write(digest)
+            os.replace(seed_mark + ".tmp", seed_mark)
+        else:
+            _save_back(runs, jar, digest[:12])
+        fd, dst = tempfile.mkstemp(prefix=f"run-{digest[:12]}-", suffix=".txt", dir=runs)
+        os.close(fd)
+        shutil.copyfile(jar, dst)
+        os.chmod(dst, 0o600)
+        os.utime(dst, (0, 0))
     except OSError:
         return None
     return dst
