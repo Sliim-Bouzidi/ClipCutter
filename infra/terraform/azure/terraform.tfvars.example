@@ -4,4 +4,5 @@ email           = "you@esprit.tn"
 # ssh_public_key = "ssh-ed25519 AAAA..."  # default: deploy_key.pub in this folder
 # location      = "francecentral" # the student subscription allows francecentral and swedencentral
 # vm_size       = "Standard_B2s"
-# domain        = ""             # empty: <ip>.sslip.io
+# dns_label     = "clipcutter"   # -> clipcutter.<location>.cloudapp.azure.com
+# domain        = ""             # your own domain instead

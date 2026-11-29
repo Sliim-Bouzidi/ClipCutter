@@ -173,7 +173,7 @@ terraform init
 terraform apply
 ```
 
-It prints the site URL (`https://<ip-with-dashes>.sslip.io`), the SSH command and the GitHub settings for CD.
+It prints the site URL (`https://clipcutter.<region>.cloudapp.azure.com`, a free Azure name; set `dns_label` to change it), the SSH command and the GitHub settings for CD.
 Follow the first boot with `ssh -i ~/.ssh/clipcutter azureuser@<ip>` then
 `tail -f /var/log/clipcutter-install.log`. If your student subscription refuses `italynorth`, set
 `location = "francecentral"` (or `westeurope`). `terraform destroy` removes everything.
