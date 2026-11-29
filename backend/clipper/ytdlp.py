@@ -118,18 +118,39 @@ class SourceInfo:
         return self.__dict__.copy()
 
 
+# Quality classes as sites name them (YouTube's 144p ... 4320p; Twitch/Kick also use 160p, 540p, 900p).
+STANDARD_CLASSES = (144, 160, 240, 360, 480, 540, 720, 900, 1080, 1440, 2160, 4320)
+
+
+def quality_class(f: dict) -> int | None:
+    """The "1080" in "1080p" for a video format, named the way YouTube names it.
+
+    A stream's pixel height is not its quality name: a 2:1 upload's 1080p is 1920x960, a portrait 1080p is
+    1080x1920. YouTube says the name in format_note; otherwise it is the larger of the short side and the
+    height a 16:9 frame of the same width would have, snapped to the nearest standard class.
+    """
+    m = re.match(r"(\d{3,4})p", str(f.get("format_note") or ""))
+    if m:
+        return int(m.group(1))
+    w, h = f.get("width"), f.get("height")
+    if not h:
+        return None
+    size = max(min(w, h), round(max(w, h) * 9 / 16)) if w else h
+    return min(STANDARD_CLASSES, key=lambda c: abs(c - size))
+
+
 def quality_list(formats: list[dict]) -> list[str]:
-    """Distinct "<height>p<fps>" labels available, capped at MAX_HEIGHT/MAX_FPS."""
+    """Distinct "<class>p<fps>" labels available (1080p30, 720p60...), capped at MAX_HEIGHT/MAX_FPS."""
     seen: set[tuple[int, int]] = set()
     for f in formats or []:
-        h, vcodec = f.get("height"), f.get("vcodec")
-        if not h or vcodec == "none":
+        if f.get("vcodec") == "none":
+            continue
+        q = quality_class(f)
+        if not q or q > settings.max_height:
             continue
         fps = int(round(f.get("fps") or 30))
         fps = 60 if fps > 40 else 30
-        if h > settings.max_height:
-            continue
-        seen.add((int(h), min(fps, settings.max_fps)))
+        seen.add((q, min(fps, settings.max_fps)))
     return [f"{h}p{fps}" for h, fps in sorted(seen, reverse=True)]
 
 
@@ -172,8 +193,12 @@ def published_length(url: str, quality: str) -> float | None:
 
 def format_args(quality: str) -> list[str]:
     h, fps = parse_quality(quality)
-    # Prefer the requested size/fps, then H.264 (cheap to decode), never above the cap.
-    selector = f"bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"
+    # The quality is a class name ("1080p"), not a pixel height: YouTube names its formats (format_note), so
+    # take that class exactly (a 2:1 video's 1080p is 960 px tall). Elsewhere fall back to the height. Then
+    # prefer the requested fps and H.264 (cheap to decode). yt-dlp's "res" is the short side, so -S res
+    # also lands portrait videos on the right size.
+    note = f"[format_note^={h}p]"
+    selector = f"bv*{note}+ba/b{note}/bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"
     return ["-f", selector, "-S", f"res:{h},fps:{fps},vcodec:h264,acodec:aac"]
 
 
