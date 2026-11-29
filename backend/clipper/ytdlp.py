@@ -134,14 +134,16 @@ def quality_list(formats: list[dict]) -> list[str]:
 
 
 def parse_quality(label: str) -> tuple[int, int]:
-    """Validate a quality label against the allow-list; returns (height, fps)."""
-    allowed_h = {144, 160, 240, 360, 480, 540, 720, 900, 1080}
-    try:
-        h_str, fps_str = label.lower().split("p", 1)
-        h, fps = int(h_str), int(fps_str or 30)
-    except (ValueError, AttributeError):
-        raise ValueError("Invalid quality.") from None
-    if h not in allowed_h or fps not in (24, 25, 30, 48, 50, 60):
+    """Validate a quality label ("<height>p<fps>"); returns (height, fps) capped at MAX_HEIGHT/MAX_FPS.
+
+    Any real height is allowed (videos come in sizes like 428p or 960p, not only 720/1080); the value is
+    only ever used as a number in yt-dlp's format filter.
+    """
+    m = re.fullmatch(r"(\d{2,4})p(\d{2})", str(label).strip().lower())
+    if not m:
+        raise ValueError("Invalid quality.")
+    h, fps = int(m.group(1)), int(m.group(2))
+    if not 100 <= h <= 4320 or fps not in (24, 25, 30, 48, 50, 60):
         raise ValueError("Invalid quality.")
     return min(h, settings.max_height), min(fps, settings.max_fps)
 
