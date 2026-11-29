@@ -1,0 +1,66 @@
+import datetime
+
+import pytest
+
+from clipper import youtube_live
+from clipper.youtube_live import parse_playlist, pick
+
+# YouTube-style live media playlist: 5 s segments, a timestamp on some segments only.
+PLAYLIST = """#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:5
+#EXT-X-MEDIA-SEQUENCE:100
+#EXTINF:5.0,
+seg/100.ts
+#EXT-X-PROGRAM-DATE-TIME:2026-11-29T15:00:05.000+00:00
+#EXTINF:5.0,
+seg/101.ts
+#EXTINF:5.0,
+seg/102.ts
+#EXTINF:5.0,
+seg/103.ts
+"""
+T0 = datetime.datetime(2026, 11, 29, 15, 0, tzinfo=datetime.timezone.utc).timestamp()
+
+
+def test_timestamps_fill_both_ways():
+    segs = parse_playlist(PLAYLIST, "https://manifest.example/hls/index.m3u8")
+    assert [s.start - T0 for s in segs] == [0.0, 5.0, 10.0, 15.0]
+    assert segs[0].uri == "https://manifest.example/hls/seg/100.ts"
+    assert segs[-1].end - T0 == 20.0
+
+
+def test_no_timestamps_is_refused():
+    with pytest.raises(youtube_live.LiveWindowError):
+        parse_playlist(PLAYLIST.replace("#EXT-X-PROGRAM-DATE-TIME:2026-11-29T15:00:05.000+00:00\n", ""), "https://x/")
+
+
+def test_pick_covers_range_and_clamps_to_window():
+    segs = parse_playlist(PLAYLIST, "https://x/")
+    chosen = pick(segs, T0 + 6, T0 + 12)
+    assert [s.uri.rsplit("/", 1)[-1] for s in chosen] == ["101.ts", "102.ts"]
+    # Padding that runs past either end of the window is clamped, not an error.
+    assert len(pick(segs, T0 - 30, T0 + 999)) == 4
+    # Entirely older than the window: nothing.
+    assert pick(segs, T0 - 60, T0 - 30) == []
+
+
+def test_download_joins_segments_and_reports_real_start(tmp_path, monkeypatch):
+    segs = parse_playlist(PLAYLIST, "https://x/")
+    monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index.m3u8"])
+    monkeypatch.setattr(youtube_live, "window", lambda url: segs)
+    monkeypatch.setattr(youtube_live, "fetch", lambda uri, timeout=30: uri.rsplit("/", 1)[-1].encode())
+    out = tmp_path / "part.ts"
+    stream_start = T0 - 3600  # stream began an hour before the first segment
+    start = youtube_live.download("https://www.youtube.com/watch?v=x", "1080p60", stream_start,
+                                  3600 + 7, 3600 + 12, str(out), deadline=1e18)
+    assert start == 3605.0  # segment boundary at or before 3607
+    assert out.read_bytes() == b"101.ts102.ts"
+
+
+def test_download_older_than_window_explains(tmp_path, monkeypatch):
+    segs = parse_playlist(PLAYLIST, "https://x/")
+    monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index.m3u8"])
+    monkeypatch.setattr(youtube_live, "window", lambda url: segs)
+    with pytest.raises(youtube_live.LiveWindowError, match="last hour"):
+        youtube_live.download("u", "1080p60", T0 - 3600, 10, 20, str(tmp_path / "p.ts"), deadline=1e18)

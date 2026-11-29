@@ -1,0 +1,198 @@
+"""YouTube streams that are still live: clip from the HLS playlist's rolling window.
+
+yt-dlp cannot download part of a YouTube stream while it is live ("This format cannot be partially
+downloaded"). YouTube's live HLS playlist, though, lists the last ~60 minutes as 5-second MPEG-TS
+segments, with #EXT-X-PROGRAM-DATE-TIME timestamps. So:
+
+  stream clock (what the user types, 0 = stream start) --(stream_start epoch)--> wall-clock time
+  --(segment timestamps)--> the segments covering the clip, downloaded and joined into one .ts
+
+The cut pipeline then trims that part exactly, as for any other source, using the part's real start.
+Anything older than the window is gone from the live playlist: the user is told to wait for the replay.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import os
+import re
+import subprocess
+import time
+import urllib.request
+from dataclasses import dataclass
+from typing import Callable
+from urllib.parse import urljoin
+
+from .config import settings
+
+USER_AGENT = "Mozilla/5.0 (compatible; ClipCutter)"
+_PDT_RE = re.compile(r"#EXT-X-PROGRAM-DATE-TIME:(\S+)")
+_INF_RE = re.compile(r"#EXTINF:([0-9.]+)")
+
+
+class LiveWindowError(RuntimeError):
+    """User-facing: the requested time is outside what YouTube keeps for this live stream."""
+
+
+@dataclass(frozen=True)
+class Segment:
+    uri: str
+    duration: float
+    start: float  # wall-clock (epoch seconds)
+
+    @property
+    def end(self) -> float:
+        return self.start + self.duration
+
+
+def _epoch(value: str) -> float:
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+
+
+def parse_playlist(text: str, base_url: str) -> list[Segment]:
+    """Segments of a media playlist, each with its wall-clock start (filled in around the timestamps)."""
+    raw: list[list] = []  # [uri, duration, start or None]
+    duration: float | None = None
+    stamp: float | None = None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if m := _PDT_RE.match(line):
+            stamp = _epoch(m.group(1))
+        elif m := _INF_RE.match(line):
+            duration = float(m.group(1))
+        elif not line.startswith("#") and duration is not None:
+            raw.append([urljoin(base_url, line), duration, stamp])
+            duration, stamp = None, None
+    known = [i for i, s in enumerate(raw) if s[2] is not None]
+    if not known:
+        raise LiveWindowError("This live stream's playlist has no timestamps, so it can't be clipped live.")
+    first = known[0]
+    for i in range(first - 1, -1, -1):
+        raw[i][2] = raw[i + 1][2] - raw[i][1]
+    for i in range(first + 1, len(raw)):
+        if raw[i][2] is None:
+            raw[i][2] = raw[i - 1][2] + raw[i - 1][1]
+    return [Segment(u, d, t) for u, d, t in raw]
+
+
+def pick(segments: list[Segment], start: float, end: float) -> list[Segment]:
+    """Segments overlapping [start, end] (wall clock), clamped to what the window still holds."""
+    if not segments:
+        return []
+    start = max(start, segments[0].start)
+    end = min(end, segments[-1].end)
+    return [s for s in segments if s.end > start and s.start < end]
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    handlers = []
+    if settings.ytdlp_proxy:
+        handlers.append(urllib.request.ProxyHandler({"http": settings.ytdlp_proxy, "https": settings.ytdlp_proxy}))
+    return urllib.request.build_opener(*handlers)
+
+
+def fetch(url: str, timeout: float = 30) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with _opener().open(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def window(playlist_url: str) -> list[Segment]:
+    return parse_playlist(fetch(playlist_url).decode("utf-8", "replace"), playlist_url)
+
+
+def describe(info: dict) -> dict:
+    """From yt-dlp's info for a live YouTube video: when it started and how far back clips can start."""
+    hls = [f for f in info.get("formats") or [] if str(f.get("protocol", "")).startswith("m3u8") and f.get("url")]
+    if not hls:
+        raise LiveWindowError("No live playlist for this stream.")
+    smallest = min(hls, key=lambda f: f.get("height") or 10_000)  # same timeline, smallest playlist file
+    segments = window(smallest["url"])
+    if not segments:
+        raise LiveWindowError("The live playlist is empty.")
+    stream_start = float(info.get("release_timestamp") or info.get("timestamp") or segments[0].start)
+    now = time.time()
+    return {
+        "stream_start": stream_start,
+        "position": max(0.0, now - stream_start),  # where the live stream is now, in its own clock
+        "window_start": max(0.0, segments[0].start - stream_start),  # earliest clip-able time now
+    }
+
+
+def playlist_urls(page_url: str, quality: str) -> list[str]:
+    """Media playlists for the chosen quality: [video, audio], or [muxed] (fresh: URLs are signed and expire).
+
+    YouTube serves live streams as separate video-only and audio-only HLS playlists.
+    """
+    from . import ytdlp  # local import: ytdlp imports this module
+
+    height, _fps = ytdlp.parse_quality(quality)
+    selector = f"bv*[height<={height}][protocol^=m3u8]+ba[protocol^=m3u8]/b[height<={height}][protocol^=m3u8]/bv*+ba/b"
+    cmd = ytdlp.base_args() + ["-f", selector, "-g", "--", page_url]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=settings.probe_timeout_seconds, check=False)
+    lines = [ln for ln in proc.stdout.splitlines() if ln.startswith("http")]
+    if proc.returncode != 0 or not lines:
+        raise LiveWindowError(ytdlp.friendly_error(proc.stderr))
+    return lines[:2]
+
+
+def _write(segments: list[Segment], path: str, deadline: float, on_seconds, done: float = 0.0) -> float:
+    with open(path, "wb") as f:
+        for seg in segments:
+            if time.monotonic() > deadline:
+                raise LiveWindowError("Timed out downloading the live stream.")
+            f.write(fetch(seg.uri))
+            done += seg.duration
+            if on_seconds:
+                on_seconds(done)
+    return done
+
+
+def download(page_url: str, quality: str, stream_start: float, start: float, end: float, out_path: str,
+             deadline: float, on_seconds: Callable[[float], None] | None = None) -> float:
+    """Download the segments covering [start, end] (stream clock) into one file (video + audio).
+
+    Returns where the file starts, in the stream clock (a segment boundary at or before `start`).
+    """
+    urls = playlist_urls(page_url, quality)
+    segments = window(urls[0])
+    chosen = pick(segments, stream_start + start, stream_start + end)
+    if not chosen:
+        oldest = max(0.0, segments[0].start - stream_start) if segments else 0.0
+        raise LiveWindowError(
+            "That part isn't in YouTube's live window any more (it keeps about the last hour; "
+            f"the oldest clip-able time right now is {_clock(oldest)}). It can be clipped once the stream ends.")
+    span = chosen[-1].end - chosen[0].start
+    if len(urls) == 1:  # muxed playlist: the segments are the file
+        _write(chosen, out_path, deadline, on_seconds)
+        return chosen[0].start - stream_start
+
+    video, audio = out_path + ".video.ts", out_path + ".audio.ts"
+    # Progress: the video is ~90% of the bytes; report half the span per track so the bar stays monotonic.
+    half = (lambda t: on_seconds(t / 2)) if on_seconds else None
+    _write(chosen, video, deadline, half)
+    audio_chosen = pick(window(urls[1]), chosen[0].start, chosen[-1].end)
+    if not audio_chosen:
+        raise LiveWindowError("The live stream's audio is missing for that time.")
+    _write(audio_chosen, audio, deadline, (lambda t: on_seconds(span / 2 + t / 2)) if on_seconds else None)
+    # Each input is shifted to start at 0; put the audio where its timestamps say it belongs.
+    shift = audio_chosen[0].start - chosen[0].start
+    cmd = [os.getenv("FFMPEG_BIN", "ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+           "-i", video, "-itsoffset", f"{shift:.3f}", "-i", audio,
+           "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", out_path]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30.0, deadline - time.monotonic()),
+                          check=False)
+    for leftover in (video, audio):
+        try:
+            os.remove(leftover)
+        except OSError:
+            pass
+    if proc.returncode != 0:
+        raise LiveWindowError("Couldn't join the live stream's video and audio.")
+    return chosen[0].start - stream_start
+
+
+def _clock(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"

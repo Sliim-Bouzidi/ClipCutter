@@ -61,3 +61,18 @@ def job_ttl() -> int:
 
 def now() -> int:
     return int(time.time())
+
+
+def current_duration(src: dict) -> float | None:
+    """Length of a source now. A live replay keeps growing after the lookup measured it."""
+    duration = src.get("duration")
+    if duration and src.get("is_live") and src.get("probed_at"):
+        return duration + max(0, now() - int(src["probed_at"]))
+    return duration
+
+
+def earliest_start(src: dict) -> float | None:
+    """YouTube, still live: the oldest time its rolling window still holds (+10 s margin), or None."""
+    if not (src.get("youtube_live") and src.get("live_window_start") is not None and src.get("probed_at")):
+        return None
+    return float(src["live_window_start"]) + max(0, now() - int(src["probed_at"])) + 10

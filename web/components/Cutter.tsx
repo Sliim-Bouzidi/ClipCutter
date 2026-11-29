@@ -122,6 +122,9 @@ export default function Cutter() {
   const videoLength: number | null = !source?.duration ? null
     : source.is_live && source.probed_at && nowSec ? source.duration + Math.max(0, nowSec - source.probed_at)
     : source.duration;
+  // YouTube, still live: only its last ~hour can be clipped, and that window slides forward (+10 s margin).
+  const earliestStart: number | null = source?.youtube_live && source.live_window_start != null && source.probed_at
+    && nowSec ? source.live_window_start + Math.max(0, nowSec - source.probed_at) + 10 : null;
 
   async function onProbe(e?: React.FormEvent) {
     e?.preventDefault();
@@ -248,6 +251,9 @@ export default function Cutter() {
     const dur = videoLength;
     if (!r.start.trim()) return show("start") ? { field: "start", msg: "Add a start time." } : null;
     if (s === null) return show("start") ? { field: "start", msg: "Can't read this start time. Try h:mm:ss, e.g. 1:02:03." } : null;
+    if (earliestStart !== null && s < earliestStart)
+      return show("start") ? { field: "start", msg: `YouTube only keeps about the last hour of a live stream: `
+        + `start at ${formatTime(Math.ceil(earliestStart))} or later (or clip it once the stream ends).` } : null;
     if (dur && s >= dur)
       return show("start") ? { field: "start", msg: source?.is_live
         ? `That's ahead of the stream: it is only at ${formatTime(Math.floor(dur))} right now.`
@@ -369,6 +375,11 @@ export default function Cutter() {
                   Live now {formatTime(Math.floor(videoLength))}
                 </span>
               ) : source.duration ? <span className="pill">Length {formatTime(source.duration)}</span> : null}
+              {earliestStart !== null && (
+                <span className="pill font-mono" title="YouTube keeps about the last hour of a live stream">
+                  Clip from {formatTime(Math.ceil(earliestStart))}
+                </span>
+              )}
               {source.uploader && <span className="pill">{source.uploader}</span>}
             </div>
             <h2 className="break-words text-lg font-semibold leading-snug">{source.title}</h2>

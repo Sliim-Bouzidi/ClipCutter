@@ -91,6 +91,10 @@ export type Source = {
   qualities: string[];
   /** Epoch seconds when the length was measured (a live replay keeps growing after it). */
   probed_at?: number;
+  /** YouTube, still live: clipped from its rolling ~1-hour window. */
+  youtube_live?: boolean;
+  /** Earliest clip-able time at lookup, in the stream's clock (moves forward with the window). */
+  live_window_start?: number | null;
   notice: string | null;
 };
 
