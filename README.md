@@ -152,6 +152,26 @@ All settings live in `.env` (template: [`.env.example`](.env.example)). The most
 | `CLIENT_IP_HEADER` | `x-forwarded-for` | Use `cf-connecting-ip` when behind the Cloudflare proxy. |
 | `CONTACT_EMAIL` | | Shown on the Terms, DMCA and Privacy pages. |
 
+## Deploy for free on Oracle Cloud (about 15 minutes)
+
+1. Sign up at [cloud.oracle.com](https://www.oracle.com/cloud/free/) (Always Free; a card is asked for
+   verification only).
+2. **Create a VM:** Compute → Instances → Create. Image **Ubuntu 24.04**, shape **Ampere VM.Standard.A1.Flex**
+   with **4 OCPUs / 24 GB** (all within Always Free). Add your SSH key, create it, note the **public IP**.
+   If it says "out of capacity", retry later or pick another availability domain.
+3. **Open the ports:** on the instance page → Subnet → Security List → Add Ingress Rules: source `0.0.0.0/0`,
+   TCP, destination ports `80,443`.
+4. **SSH in and run one command** (use your email; it's for the HTTPS certificate and the takedown contact):
+
+   ```bash
+   ssh ubuntu@YOUR_PUBLIC_IP
+   curl -fsSL https://raw.githubusercontent.com/Sliim-Bouzidi/ClipCutter/main/deploy/install.sh | bash -s -- you@example.com
+   ```
+
+   It installs Docker, opens the server firewall, writes `.env` with a new random `SECRET_KEY`, and starts
+   everything with HTTPS at `https://YOUR-IP-WITH-DASHES.sslip.io` (no domain needed). Add your own domain as a
+   second argument once its DNS points at the server. Run the same command again to update.
+
 ## Deploying on a VPS
 
 1. Get a VPS (4+ vCPU recommended; encoding 1080p60 is CPU-heavy) with Docker installed, and point a DNS
