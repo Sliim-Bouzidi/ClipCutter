@@ -46,6 +46,11 @@ function groupRows(rows: ClipRow[]): ClipRow[][] {
   return groups;
 }
 
+/** "1080p30" -> "1080p", "720p60" -> "720p60": the names YouTube shows. */
+function qualityName(q: string): string {
+  return q.replace(/p(24|25|30)$/, "p");
+}
+
 /** Fingerprint of one output: same video, quality, names and times = already cut, no need to redo it. */
 function groupSig(source: Source, quality: string, group: ClipRow[]): string {
   return JSON.stringify([source.source_key ?? source.source_id, quality, group.map((r) => [r.name.trim(), smartParseTime(r.start), smartParseTime(r.end)])]);
@@ -403,7 +408,7 @@ export default function Cutter() {
                 </SelectTrigger>
                 <SelectContent>
                   {(source.qualities.length ? source.qualities : ["1080p60"]).map((q) => (
-                    <SelectItem key={q} value={q}>{q}</SelectItem>
+                    <SelectItem key={q} value={q}>{qualityName(q)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -554,7 +559,7 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
       {p.status === "loading" && (
         <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-xl bg-white/[0.03] px-6 text-center text-sm text-zinc-400">
           <span className="size-5 animate-spin rounded-full border-2 border-white/15 border-t-brand" aria-hidden />
-          <span>Preparing {Math.round(span)} s of video at {quality}</span>
+          <span>Preparing {Math.round(span)} s of video at {qualityName(quality)}</span>
           <span className="text-xs text-zinc-500">About {etaSeconds < 60 ? `${etaSeconds} seconds` : `${Math.round(etaSeconds / 60)} min`}</span>
         </div>
       )}
@@ -567,7 +572,7 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
             <div className="leading-tight">
               <div className="font-mono text-lg font-semibold text-white">{formatTime(abs)}</div>
-              <div className="text-[11px] text-zinc-500">Play or drag to the exact moment · 720p preview, your clip is {quality}</div>
+              <div className="text-[11px] text-zinc-500">Play or drag to the exact moment · 720p preview, your clip is {qualityName(quality)}</div>
             </div>
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={() => onSet("start", abs)}

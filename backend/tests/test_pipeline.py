@@ -199,3 +199,26 @@ def test_run_stops_a_stalled_download():
                                           ("2160p60", (1080, 60))])
 def test_quality_accepts_real_video_heights(label, parsed):
     assert ytdlp.parse_quality(label) == parsed
+
+
+def test_quality_list_uses_youtube_class_names_not_pixel_heights():
+    # A 2:1 upload: YouTube's 1080p is 1920x960, its 480p is 854x428 (Tk3o6RjCOec).
+    fmts = [{"width": w, "height": h, "fps": 30, "vcodec": "avc1", "format_note": n} for w, h, n in [
+        (256, 128, "144p"), (426, 214, "240p"), (640, 320, "360p"), (854, 428, "480p"), (1280, 640, "720p"),
+        (1920, 960, "1080p"), (2560, 1280, "1440p"), (3840, 1920, "2160p")]]
+    fmts.append({"width": 1920, "height": 960, "fps": 30, "vcodec": "vp09", "format_note": None})  # HLS twin
+    fmts.append({"width": None, "height": None, "vcodec": "none", "format_note": "medium"})  # audio
+    assert ytdlp.quality_list(fmts) == ["1080p30", "720p30", "480p30", "360p30", "240p30", "144p30"]
+
+
+@pytest.mark.parametrize("w,h,cls", [(1920, 960, 1080), (854, 428, 480), (256, 128, 144), (1080, 1920, 1080),
+                                     (720, 1280, 720), (1440, 1080, 1080), (1920, 1080, 1080), (284, 160, 160),
+                                     (1920, 800, 1080)])
+def test_quality_class_without_format_note(w, h, cls):
+    assert ytdlp.quality_class({"width": w, "height": h}) == cls
+
+
+def test_format_args_pick_the_named_class_first():
+    sel = ytdlp.format_args("1080p30")[1]
+    assert sel.startswith("bv*[format_note^=1080p]+ba/")
+    assert "[height<=1080]" in sel
