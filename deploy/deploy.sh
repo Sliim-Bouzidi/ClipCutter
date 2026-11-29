@@ -27,13 +27,26 @@ trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 domain=$(sed -n 's/^DOMAIN=//p' .env | tail -n 1)
 previous=$(cat .deployed_tag 2>/dev/null || true)
 
-start() {
+# The site first, the workers after. Replacing everything in one `compose up` stopped the website and API
+# while compose waited (up to stop_grace_period, 5 min) for busy workers to finish their jobs: on
+# 2026-11-29 the site was down ~10 minutes that way. Now web + api are replaced alone and checked, and
+# only then the workers; Caddy retries upstreams for 30 s (Caddyfile), so the short swap shows no error.
+start_site() {
   # Shell values win over .env, so this selects the commit's images.
   export IMAGE_PREFIX=$prefix IMAGE_TAG=$1
   compose pull --quiet api web
-  compose up -d --no-build --remove-orphans --wait --wait-timeout 180
+  # A fresh server: start the shared services, leaving running ones alone.
+  compose up -d --no-build --no-recreate redis caddy
+  compose up -d --no-build --no-deps --wait --wait-timeout 180 api web
   # The Caddyfile was copied over in place; Caddy only reads it on start or reload (graceful, no downtime).
   compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || true
+}
+
+# Workers and cleanup: may take minutes while busy workers finish their current job, but the site is
+# already serving the new version.
+start_workers() {
+  export IMAGE_PREFIX=$prefix IMAGE_TAG=$1
+  compose up -d --no-build --remove-orphans
 }
 
 healthy() {
@@ -45,9 +58,14 @@ healthy() {
   return 1
 }
 
-echo "==> Deploying $tag"
-if start "$tag" && healthy; then
+echo "==> Deploying $tag: website and API"
+if start_site "$tag" && healthy; then
   echo "$tag" > .deployed_tag
+  echo "==> Website and API live; now the workers"
+  if ! start_workers "$tag"; then
+    echo "!! The workers did not update (the site is fine and keeps serving $tag)" >&2
+    exit 1
+  fi
   # Keep this version and the previous one for rollbacks; drop older app images.
   for image in $(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep "^$prefix-" || true); do
     case "$image" in *":$tag" | *":$previous" | *":latest") ;; *) docker image rm "$image" >/dev/null 2>&1 || true ;; esac
@@ -62,6 +80,6 @@ compose ps >&2 || true
 compose logs --tail 40 api web >&2 || true
 if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then
   echo "==> Rolling back to $previous" >&2
-  start "$previous" || true
+  start_site "$previous" || true
 fi
 exit 1

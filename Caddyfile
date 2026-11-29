@@ -22,11 +22,19 @@
 	# per-IP limits can't be spoofed. Behind Cloudflare, set CLIENT_IP_HEADER=cf-connecting-ip
 	# (and only allow Cloudflare IPs to reach this server).
 	handle /api/* {
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			# During a deploy the container restarts for a few seconds: wait and retry instead of a 502.
+			lb_try_duration 30s
+			lb_try_interval 250ms
+		}
 	}
 
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy web:3000 {
+			# During a deploy the container restarts for a few seconds: wait and retry instead of a 502.
+			lb_try_duration 30s
+			lb_try_interval 250ms
+		}
 	}
 
 	log {
