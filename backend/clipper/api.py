@@ -163,7 +163,8 @@ def create_preview(body: PreviewIn, request: Request) -> dict:
         at = parse_time(body.at)
     except TimeError as exc:
         raise HTTPException(400, str(exc)) from exc
-    if src.get("duration") and at >= src["duration"]:
+    duration = current_duration(src)
+    if duration and at >= duration:
         raise HTTPException(400, "That time is past the end of the video.")
     until = None
     if body.until not in (None, ""):
@@ -175,8 +176,8 @@ def create_preview(body: PreviewIn, request: Request) -> dict:
             until = None
         elif until - at > settings.max_clip_seconds:
             raise HTTPException(400, f"Previews cover at most {settings.max_clip_seconds} s, like a clip.")
-        elif src.get("duration"):
-            until = min(until, src["duration"])
+        elif duration:
+            until = min(until, duration)
     quality = _validate_quality(body.quality)
     r = store.get_redis()
     ratelimit.hit(r, "preview", who(request), settings.previews_per_minute_per_ip, 60)
@@ -199,6 +200,14 @@ def get_preview(preview_id: str) -> dict:
     if not data:
         raise HTTPException(404, "Not found")
     return data
+
+
+def current_duration(src: dict) -> float | None:
+    """Length of the source now. A live replay keeps growing after the lookup measured it."""
+    duration = src.get("duration")
+    if duration and src.get("is_live") and src.get("probed_at"):
+        return duration + max(0, store.now() - int(src["probed_at"]))
+    return duration
 
 
 def validate_clips(clips: list[ClipIn], duration: float | None) -> list[dict]:
@@ -241,7 +250,7 @@ async def create_job(body: JobIn, request: Request):
     if not src.get("seekable", True):
         raise HTTPException(400, src.get("notice") or "This source can't be clipped.")
     quality = _validate_quality(body.quality)
-    clips = validate_clips(body.clips, src.get("duration"))
+    clips = validate_clips(body.clips, current_duration(src))
 
     ip = client_ip(request)
     if not await turnstile.verify(body.turnstile_token, ip):

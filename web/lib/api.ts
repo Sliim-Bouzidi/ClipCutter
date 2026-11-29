@@ -89,6 +89,8 @@ export type Source = {
   thumbnail: string | null;
   uploader: string | null;
   qualities: string[];
+  /** Epoch seconds when the length was measured (a live replay keeps growing after it). */
+  probed_at?: number;
   notice: string | null;
 };
 
