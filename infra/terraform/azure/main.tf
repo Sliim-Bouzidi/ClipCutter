@@ -23,6 +23,7 @@ resource "azurerm_public_ip" "ip" {
   resource_group_name = azurerm_resource_group.rg.name
   allocation_method   = "Static"
   sku                 = "Standard"
+  domain_name_label   = var.dns_label
 }
 
 # Firewall: SSH, HTTP (certificate challenge + redirect) and HTTPS (TCP, and UDP for HTTP/3).
@@ -90,7 +91,7 @@ locals {
   ssh_public_key = var.ssh_public_key != "" ? var.ssh_public_key : trimspace(file("${path.module}/deploy_key.pub"))
   # ARM64 sizes have a "p" after the core count (B2pls_v2, D2ps_v5...) and need Ubuntu's ARM image.
   arm    = can(regex("^Standard_[A-Z]+[0-9]+p", var.vm_size))
-  domain = var.domain != "" ? var.domain : "${replace(azurerm_public_ip.ip.ip_address, ".", "-")}.sslip.io"
+  domain = var.domain != "" ? var.domain : azurerm_public_ip.ip.fqdn
 }
 
 resource "azurerm_linux_virtual_machine" "vm" {

@@ -44,8 +44,14 @@ variable "ssh_allowed_cidr" {
   default     = "*"
 }
 
+variable "dns_label" {
+  description = "Free Azure name: <dns_label>.<location>.cloudapp.azure.com (unique per region)."
+  type        = string
+  default     = "clipcutter"
+}
+
 variable "domain" {
-  description = "Your own domain pointing at the VM, or empty to use <ip>.sslip.io."
+  description = "Your own domain pointing at the VM, or empty to use the free Azure name above."
   type        = string
   default     = ""
 }
