@@ -195,6 +195,88 @@ def download(page_url: str, quality: str, stream_start: float, start: float, end
     return chosen[0].start - stream_start
 
 
+_MAP_RE = re.compile(r'#EXT-X-MAP:.*URI="([^"]+)"')
+
+
+def parse_offsets(text: str, base_url: str) -> tuple[list[Segment], str | None]:
+    """A playlist that starts at the beginning of the stream (an archive or live replay).
+
+    Each segment's `start` is the sum of the durations before it (seconds from the stream's start).
+    Also returns the fMP4 initialization segment's URL, if the playlist has one.
+    """
+    segments: list[Segment] = []
+    init: str | None = None
+    t, duration = 0.0, None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if m := _MAP_RE.match(line):
+            init = urljoin(base_url, m.group(1))
+        elif m := _INF_RE.match(line):
+            duration = float(m.group(1))
+        elif not line.startswith("#") and duration is not None:
+            segments.append(Segment(urljoin(base_url, line), duration, t))
+            t += duration
+            duration = None
+    return segments, init
+
+
+def download_archive(page_url: str, quality: str, start: float, end: float, out_path: str, deadline: float,
+                     on_seconds: Callable[[float], None] | None = None) -> float:
+    """Kick/Twitch replays of a stream that is still live: download only the segments covering [start, end].
+
+    Their playlist is still open (no #EXT-X-ENDLIST), so ffmpeg can't seek in it: it reads from the start
+    in real time, and a clip near the live end never arrives. Returns where the file starts (seconds).
+    """
+    urls = playlist_urls(page_url, quality)
+    tracks = []
+    for url in urls:
+        segments, init = parse_offsets(fetch(url).decode("utf-8", "replace"), url)
+        tracks.append((segments, init))
+    video_segments, video_init = tracks[0]
+    chosen = pick(video_segments, start, end)
+    if not chosen:
+        raise LiveWindowError("That part of the stream isn't published yet. Try again in a minute.")
+
+    def write(segs: list[Segment], init: str | None, path: str, report) -> None:
+        if init:
+            with open(path, "wb") as f:
+                f.write(fetch(init))
+            with open(path + ".body", "wb"):
+                pass
+            _write(segs, path + ".body", deadline, report)
+            with open(path, "ab") as f, open(path + ".body", "rb") as body:
+                f.write(body.read())
+            os.remove(path + ".body")
+        else:
+            _write(segs, path, deadline, report)
+
+    if len(tracks) == 1:
+        write(chosen, video_init, out_path, on_seconds)
+        return chosen[0].start
+    span = chosen[-1].end - chosen[0].start
+    video, audio = out_path + ".video", out_path + ".audio"
+    write(chosen, video_init, video, (lambda t: on_seconds(t / 2)) if on_seconds else None)
+    audio_segments, audio_init = tracks[1]
+    audio_chosen = pick(audio_segments, chosen[0].start, chosen[-1].end)
+    write(audio_chosen, audio_init, audio, (lambda t: on_seconds(span / 2 + t / 2)) if on_seconds else None)
+    shift = audio_chosen[0].start - chosen[0].start if audio_chosen else 0.0
+    cmd = [os.getenv("FFMPEG_BIN", "ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+           "-i", video, "-itsoffset", f"{shift:.3f}", "-i", audio, "-map", "0:v:0", "-map", "1:a:0",
+           "-c", "copy", "-f", "matroska", out_path]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30.0, deadline - time.monotonic()),
+                          check=False)
+    for leftover in (video, audio):
+        try:
+            os.remove(leftover)
+        except OSError:
+            pass
+    if proc.returncode != 0:
+        raise LiveWindowError("Couldn't join the stream's video and audio.")
+    return chosen[0].start
+
+
 def bounds(page_url: str, quality: str, stream_start: float) -> tuple[float, float]:
     """(oldest, newest) reachable moments right now, in the stream clock."""
     segments = window(playlist_urls(page_url, quality)[0])

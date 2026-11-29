@@ -302,6 +302,17 @@ def download_part(url: str, quality: str, section: Section, work: str, stem: str
         except OSError as exc:
             raise PipelineError("Couldn't download the live stream from YouTube. Try again in a moment.") from exc
         return out, start
+    if live and live.get("is_live") and live.get("site") in ("kick", "twitch"):
+        # The replay of a stream that is still live: its playlist is open and ffmpeg can't seek in it.
+        out = os.path.join(work, f"{stem}.ts")
+        try:
+            start = youtube_live.download_archive(url, quality, section.start, section.end, out,
+                                                  time.monotonic() + timeout, on_seconds)
+        except youtube_live.LiveWindowError as exc:
+            raise PipelineError(str(exc)) from exc
+        except OSError as exc:
+            raise PipelineError("Couldn't download the stream's replay. Try again in a moment.") from exc
+        return out, start
     return download_section(url, quality, section, work, stem, timeout, on_seconds), section.start
 
 

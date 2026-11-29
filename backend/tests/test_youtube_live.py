@@ -94,3 +94,36 @@ def test_live_kick_twitch_end_at_what_is_published(monkeypatch):
     assert tasks.available_length(src, "1080p60") == 648.0
     out = tasks.resolve_last([{"name": "Last 30 s", "last": 30, "start": None, "end": None}], src, "1080p60")
     assert (out[0]["start"], out[0]["end"]) == (618.0, 648.0)
+
+
+ARCHIVE = """#EXTM3U
+#EXT-X-TARGETDURATION:10
+#EXT-X-MAP:URI="init.mp4"
+#EXTINF:10.0,
+0.ts
+#EXTINF:10.0,
+1.ts
+#EXTINF:4.5,
+2-muted.ts
+#EXTINF:10.0,
+3.ts
+"""
+
+
+def test_archive_offsets_and_init_segment():
+    segs, init = youtube_live.parse_offsets(ARCHIVE, "https://cdn.example/vod/chunked/index-dvr.m3u8")
+    assert [s.start for s in segs] == [0.0, 10.0, 20.0, 24.5]
+    assert init == "https://cdn.example/vod/chunked/init.mp4"
+
+
+def test_download_archive_near_the_live_end(tmp_path, monkeypatch):
+    monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index-dvr.m3u8"])
+    blobs = {"https://x/index-dvr.m3u8": ARCHIVE.encode()}
+    monkeypatch.setattr(youtube_live, "fetch", lambda u, timeout=30: blobs.get(u, u.rsplit("/", 1)[-1].encode()))
+    out = tmp_path / "p.ts"
+    start = youtube_live.download_archive("https://www.twitch.tv/videos/1", "1080p60", 22.0, 40.0, str(out),
+                                          deadline=1e18)
+    assert start == 20.0  # the segment holding 22 s starts at 20 s
+    assert out.read_bytes() == b"init.mp42-muted.ts3.ts"
+    with pytest.raises(youtube_live.LiveWindowError, match="isn't published yet"):
+        youtube_live.download_archive("u", "1080p60", 60.0, 90.0, str(tmp_path / "q.ts"), deadline=1e18)
