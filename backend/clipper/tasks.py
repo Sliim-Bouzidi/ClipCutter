@@ -180,7 +180,8 @@ def cut_task(job_id: str) -> None:
         resolved = resolve_last(job["clips"], src, job["quality"])
         if resolved is not job["clips"]:
             store.update_json(key, clips=resolved)
-        clips = [pipeline.Clip(c["name"], c["start"], c["end"], c.get("combine_with_next", False))
+        clips = [pipeline.Clip(c["name"], c["start"], c["end"], c.get("combine_with_next", False),
+                               flexible_start=bool(c.get("last")))
                  for c in resolved]
         groups = pipeline.group_clips(clips)
         outputs = []

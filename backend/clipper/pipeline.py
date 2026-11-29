@@ -38,6 +38,9 @@ class Clip:
     start: float
     end: float
     combine_with_next: bool = False
+    # "Last N seconds" clips: if the live window slid past the start meanwhile, start at the oldest
+    # moment still available instead of failing (a slightly shorter clip beats an error).
+    flexible_start: bool = False
 
     @property
     def length(self) -> float:
@@ -300,13 +303,16 @@ def cut_group(url: str, quality: str, duration: float | None, group: list[Clip],
 
         part, part_start = download_part(url, quality, sec, work, f"{stem}_p{i}", remaining(), on_dl, live)
         offset = round(group[i].start - part_start, 3)
-        if offset < 0:
+        length = sec.length
+        if offset < 0 and group[i].flexible_start and length + offset >= 1:
+            length, offset = round(length + offset, 3), 0.0
+        elif offset < 0:
             raise PipelineError("The start is older than what this live stream still keeps. "
                                 "It can be clipped once the stream ends.")
         done_dl += span
         info = media_summary(part)
         summaries.append(info)
-        parts.append((part, offset, sec.length, info["has_audio"]))
+        parts.append((part, offset, length, info["has_audio"]))
     progress(0.5)
 
     def on_enc(t: float) -> None:
