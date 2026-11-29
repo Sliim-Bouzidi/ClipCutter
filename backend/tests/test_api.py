@@ -143,3 +143,13 @@ def test_youtube_live_rejects_starts_older_than_the_window(client):
     assert r.status_code == 400 and "no longer reachable" in r.json()["detail"]
     body["clips"] = [{"start": "3:30:00", "end": "3:30:30"}]
     assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "3.3.3.4"}).status_code == 200
+
+
+def test_last_n_seconds_clip_needs_no_times(client):
+    body = {"source_id": "a" * 32, "quality": "1080p60", "clips": [{"name": "Last 30 s", "last": 30}]}
+    r = client.post("/api/jobs", json=body, headers={"x-forwarded-for": "2.2.2.2"})
+    assert r.status_code == 200, r.text
+    state = store.get_json("job:" + r.json()["job_id"], client.redis)
+    assert state["clips"][0]["last"] == 30 and state["clips"][0]["start"] is None
+    body["clips"] = [{"name": "x"}]  # neither times nor "last"
+    assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "2.2.2.3"}).status_code == 400

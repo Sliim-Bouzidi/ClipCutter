@@ -195,6 +195,14 @@ def download(page_url: str, quality: str, stream_start: float, start: float, end
     return chosen[0].start - stream_start
 
 
+def bounds(page_url: str, quality: str, stream_start: float) -> tuple[float, float]:
+    """(oldest, newest) reachable moments right now, in the stream clock."""
+    segments = window(playlist_urls(page_url, quality)[0])
+    if not segments:
+        raise LiveWindowError("The live playlist is empty.")
+    return segments[0].start - stream_start, segments[-1].end - stream_start
+
+
 def _clock(seconds: float) -> str:
     s = int(seconds)
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
