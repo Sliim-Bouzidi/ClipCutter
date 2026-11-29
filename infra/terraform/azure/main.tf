@@ -88,7 +88,9 @@ resource "azurerm_network_interface_security_group_association" "nic_nsg" {
 
 locals {
   ssh_public_key = var.ssh_public_key != "" ? var.ssh_public_key : trimspace(file("${path.module}/deploy_key.pub"))
-  domain         = var.domain != "" ? var.domain : "${replace(azurerm_public_ip.ip.ip_address, ".", "-")}.sslip.io"
+  # ARM64 sizes have a "p" after the core count (B2pls_v2, D2ps_v5...) and need Ubuntu's ARM image.
+  arm    = can(regex("^Standard_[A-Z]+[0-9]+p", var.vm_size))
+  domain = var.domain != "" ? var.domain : "${replace(azurerm_public_ip.ip.ip_address, ".", "-")}.sslip.io"
 }
 
 resource "azurerm_linux_virtual_machine" "vm" {
@@ -114,7 +116,7 @@ resource "azurerm_linux_virtual_machine" "vm" {
   source_image_reference {
     publisher = "Canonical"
     offer     = "ubuntu-24_04-lts"
-    sku       = "server"
+    sku       = local.arm ? "server-arm64" : "server"
     version   = "latest"
   }
 
