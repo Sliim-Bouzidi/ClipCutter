@@ -23,6 +23,8 @@ if ! command -v docker >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sudo sh
 fi
 sudo systemctl enable --now docker >/dev/null 2>&1 || true
+# So this user (and the CD pipeline, which logs in as it) can run docker without sudo.
+sudo usermod -aG docker "$(id -un)" || true
 command -v git >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq git; }
 
 echo "==> Opening ports 80 and 443 in the server firewall"
@@ -40,7 +42,9 @@ fi
 
 echo "==> Getting the code into $DIR"
 if [ -d "$DIR/.git" ]; then
-  sudo git -C "$DIR" pull --ff-only
+  # Reset, not pull: the CD pipeline copies release files over the checkout. .env is git-ignored and kept.
+  sudo git -C "$DIR" fetch --depth 1 origin main
+  sudo git -C "$DIR" reset --hard FETCH_HEAD
 else
   sudo git clone --depth 1 "$REPO" "$DIR"
 fi
@@ -60,8 +64,18 @@ if [ ! -f .env ]; then
 fi
 sed -i "s|^DOMAIN=.*|DOMAIN=$DOMAIN|; s|^ACME_EMAIL=.*|ACME_EMAIL=$EMAIL|; s|^CONTACT_EMAIL=.*|CONTACT_EMAIL=$EMAIL|" .env
 
-echo "==> Building and starting (first build takes 5-10 minutes)"
-sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+compose() { sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"; }
+# Prefer the images the CD pipeline publishes (fast); build here only if they can't be pulled
+# (pipeline not run yet, or the packages are still private on ghcr.io).
+if IMAGE_PREFIX=ghcr.io/sliim-bouzidi/clipcutter IMAGE_TAG=latest compose pull --quiet api web 2>/dev/null; then
+  echo "==> Starting the published images"
+  sed -i '/^IMAGE_PREFIX=\|^IMAGE_TAG=/d' .env
+  printf 'IMAGE_PREFIX=ghcr.io/sliim-bouzidi/clipcutter\nIMAGE_TAG=latest\n' >> .env
+  compose up -d --no-build
+else
+  echo "==> Building and starting (first build takes 5-10 minutes)"
+  compose up -d --build
+fi
 
 echo
 echo "Clip Cutter is starting at:  https://$DOMAIN"

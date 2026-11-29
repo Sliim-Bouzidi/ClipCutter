@@ -1,0 +1,56 @@
+variable "subscription_id" {
+  description = "Azure subscription ID (Cloud Shell: az account show --query id -o tsv)."
+  type        = string
+}
+
+variable "email" {
+  description = "Your email: Let's Encrypt (HTTPS) account and the takedown contact shown on the site."
+  type        = string
+}
+
+variable "ssh_public_key" {
+  description = "Public SSH key allowed to log in (contents of ~/.ssh/id_ed25519.pub)."
+  type        = string
+}
+
+variable "location" {
+  description = "Azure region. Azure for Students may only allow some regions: try italynorth, francecentral, westeurope."
+  type        = string
+  default     = "italynorth"
+}
+
+variable "vm_size" {
+  description = "Standard_B2s (2 vCPU, 4 GB) is the smallest size that runs the whole stack comfortably."
+  type        = string
+  default     = "Standard_B2s"
+}
+
+variable "name" {
+  description = "Prefix for every resource."
+  type        = string
+  default     = "clipcutter"
+}
+
+variable "admin_username" {
+  description = "Linux user on the VM (also the user the CD pipeline deploys as)."
+  type        = string
+  default     = "azureuser"
+}
+
+variable "ssh_allowed_cidr" {
+  description = "Who may reach SSH (22). Keep * so GitHub Actions can deploy, or narrow it to your own IP/32."
+  type        = string
+  default     = "*"
+}
+
+variable "domain" {
+  description = "Your own domain pointing at the VM, or empty to use <ip>.sslip.io."
+  type        = string
+  default     = ""
+}
+
+variable "os_disk_gb" {
+  description = "OS disk size. Clips are deleted after an hour, so 64 GB is plenty."
+  type        = number
+  default     = 64
+}

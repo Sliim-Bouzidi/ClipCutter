@@ -152,6 +152,60 @@ All settings live in `.env` (template: [`.env.example`](.env.example)). The most
 | `CLIENT_IP_HEADER` | `x-forwarded-for` | Use `cf-connecting-ip` when behind the Cloudflare proxy. |
 | `CONTACT_EMAIL` | | Shown on the Terms, DMCA and Privacy pages. |
 
+## Deploy on Azure with Terraform (Azure for Students: no card)
+
+`infra/terraform/azure` creates everything: resource group, network, firewall (22/80/443), a static public IP and
+an Ubuntu 24.04 **Standard_B2s** VM (2 vCPU, 4 GB; about $30–40 a month of the $100 student credit). On its first
+boot the VM runs `deploy/install.sh`, so the site comes up on its own about 10 minutes after `apply`.
+
+Easiest from **Azure Cloud Shell** (the `>_` icon in the portal, Bash): Terraform and the Azure CLI are already
+installed and signed in.
+
+```bash
+git clone https://github.com/Sliim-Bouzidi/ClipCutter.git && cd ClipCutter/infra/terraform/azure
+ssh-keygen -t ed25519 -f ~/.ssh/clipcutter -N ""          # the key for SSH and for GitHub deployments
+cp terraform.tfvars.example terraform.tfvars
+# fill in terraform.tfvars:
+#   subscription_id = (az account show --query id -o tsv)
+#   email           = you@esprit.tn
+#   ssh_public_key  = (cat ~/.ssh/clipcutter.pub)
+terraform init
+terraform apply
+```
+
+It prints the site URL (`https://<ip-with-dashes>.sslip.io`), the SSH command and the GitHub settings for CD.
+Follow the first boot with `ssh -i ~/.ssh/clipcutter azureuser@<ip>` then
+`tail -f /var/log/clipcutter-install.log`. If your student subscription refuses `italynorth`, set
+`location = "francecentral"` (or `westeurope`). `terraform destroy` removes everything.
+
+To save credit, stop the VM from the portal (**Stop**, which deallocates it); shutting down from inside Linux
+keeps billing.
+
+## Continuous deployment (GitHub Actions)
+
+Same shape as Qrayti's pipeline:
+
+| Workflow | When | What |
+|---|---|---|
+| `ci.yml` | every pull request, and first stage of CD | backend tests with real ffmpeg, web build, compose/shell/Terraform checks |
+| `cd.yml` | every push to `main` (not docs/Terraform-only) | CI → build `backend` and `web` images tagged by commit → **Trivy** scan (critical CVEs block) → publish to `ghcr.io/sliim-bouzidi/clipcutter-*` → SSH to the server → `deploy/deploy.sh`: pull, start, health check over HTTPS, **automatic rollback** to the previous version on failure |
+
+Deployments stay off until you set these in **GitHub → Settings → Secrets and variables → Actions**
+(`terraform apply` prints the values):
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `DEPLOY_HOST` | the VM's public IP (delete it to pause deployments) |
+| Variable | `DEPLOY_USER` | `azureuser` (default) |
+| Variable | `DEPLOY_KNOWN_HOSTS` | output of `ssh-keyscan -t ed25519 <ip>` (the server's identity) |
+| Secret | `DEPLOY_SSH_KEY` | the private key: `cat ~/.ssh/clipcutter` |
+| Secret (optional) | `ENV_PROD` | a full `.env` to write on the server each deploy; without it the server's own `.env` is kept |
+
+Also create an environment named `production` (Settings → Environments); add required reviewers there if you
+want to approve each deployment. Tip: make the two `clipcutter-*` packages public on GitHub (Packages →
+package settings) so a fresh server can pull them without logging in; `install.sh` then skips building.
+Dependabot (`.github/dependabot.yml`) proposes weekly updates for actions, Python, npm and base images.
+
 ## Deploy for free on Oracle Cloud (about 15 minutes)
 
 1. Sign up at [cloud.oracle.com](https://www.oracle.com/cloud/free/) (Always Free; a card is asked for
@@ -189,8 +243,8 @@ All settings live in `.env` (template: [`.env.example`](.env.example)). The most
    and `docker compose ... up -d`).
 5. Logs: `docker compose logs -f worker api`.
 
-Prebuilt images: the GitHub Actions workflow pushes `ghcr.io/<owner>/<repo>-backend` and `-web` on every push to
-`main`. To use them instead of building on the server, set `IMAGE_PREFIX=ghcr.io/<owner>/<repo>` and
+Prebuilt images: the CD workflow pushes `ghcr.io/sliim-bouzidi/clipcutter-backend` and `-web` on every push to
+`main`. To use them instead of building on the server, set `IMAGE_PREFIX=ghcr.io/sliim-bouzidi/clipcutter` and
 `IMAGE_TAG=latest` in `.env`, then run `docker compose pull`.
 
 ### Read this before going public
@@ -319,7 +373,11 @@ web/                Next.js UI + legal pages
 docker-compose.yml       local stack
 docker-compose.prod.yml  + Caddy/HTTPS
 Caddyfile
-.github/workflows/build.yml
+deploy/install.sh        one-command server install (also run by the VM's first boot)
+deploy/deploy.sh         server side of CD: pull, start, health check, rollback
+infra/terraform/azure/   Azure VM, network, firewall, public IP
+.github/workflows/ci.yml   tests and checks (pull requests + first stage of CD)
+.github/workflows/cd.yml   build, scan, publish, deploy
 ```
 
 ## License
