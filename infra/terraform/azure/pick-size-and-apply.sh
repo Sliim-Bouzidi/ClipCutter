@@ -12,10 +12,11 @@ EMAIL="${1:?Usage: pick-size-and-apply.sh <email> [region ...]}"
 shift
 REGIONS="${*:-francecentral swedencentral}"
 SUB="$(az account show --query id -o tsv)"
-# Cheapest first; all 2 vCPU with 4-8 GB RAM.
+# x86 first (cheapest first), then ARM; all 2 vCPU with 4-16 GB RAM.
 SIZES="Standard_B2als_v2 Standard_B2s Standard_B2as_v2 Standard_B2s_v2 Standard_B2ms Standard_D2als_v6 \
 Standard_D2as_v6 Standard_D2als_v5 Standard_D2as_v5 Standard_D2ls_v5 Standard_D2s_v5 Standard_D2as_v4 \
-Standard_D2s_v4 Standard_D2s_v3 Standard_D2_v3 Standard_F2s_v2 Standard_DS2_v2 Standard_D2ads_v5"
+Standard_D2s_v4 Standard_D2s_v3 Standard_D2_v3 Standard_F2s_v2 Standard_DS2_v2 Standard_D2ads_v5 Standard_A2_v2 Standard_E2as_v5 Standard_E2s_v5 Standard_B2pls_v2 Standard_B2ps_v2 Standard_D2pls_v5 Standard_D2ps_v5 Standard_D2pls_v6 Standard_D2ps_v6"
+# The last six are ARM64 (Ampere/Cobalt): often still available when x86 sizes are not. The app runs on ARM.
 
 terraform init -input=false >/dev/null
 
