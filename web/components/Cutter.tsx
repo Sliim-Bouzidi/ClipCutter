@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, poll, type JobState, type SiteConfig, type Source } from "@/lib/api";
+import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type Source } from "@/lib/api";
 import { cleanTimeInput, formatBytes, formatTime, parseTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
 import Turnstile from "./Turnstile";
@@ -26,6 +26,39 @@ type ClipRow = {
   touched?: { start?: boolean; end?: boolean };
 };
 type Field = "start" | "end";
+
+/** A finished cut, kept (in this browser) until its download links expire. */
+type Result = { jobId: string; title: string | null; outputs: Output[]; expiresAt: number; sigs: string[] };
+const RESULTS_KEY = "clipcutter.results.v1";
+
+/** Rows become output files: a row plus the rows it is "combined with". */
+function groupRows(rows: ClipRow[]): ClipRow[][] {
+  const groups: ClipRow[][] = [];
+  let cur: ClipRow[] = [];
+  rows.forEach((r, i) => {
+    cur.push(r);
+    if (!(r.combine && i < rows.length - 1)) {
+      groups.push(cur);
+      cur = [];
+    }
+  });
+  return groups;
+}
+
+/** Fingerprint of one output: same video, quality, names and times = already cut, no need to redo it. */
+function groupSig(source: Source, quality: string, group: ClipRow[]): string {
+  return JSON.stringify([source.source_key ?? source.source_id, quality, group.map((r) => [r.name.trim(), smartParseTime(r.start), smartParseTime(r.end)])]);
+}
+
+function loadResults(): Result[] {
+  try {
+    const now = Date.now() / 1000;
+    const list = JSON.parse(localStorage.getItem(RESULTS_KEY) || "[]") as Result[];
+    return Array.isArray(list) ? list.filter((r) => r.expiresAt > now + 30) : [];
+  } catch {
+    return [];
+  }
+}
 type Issue = { field: Field | "row"; msg: string } | null;
 
 let nextId = 1;
@@ -44,6 +77,8 @@ export default function Cutter() {
   const [quality, setQuality] = useState("");
   const [rows, setRows] = useState<ClipRow[]>([newRow(1)]);
   const [job, setJob] = useState<JobState | null>(null);
+  const [results, setResults] = useState<Result[]>([]);
+  const resultsLoaded = useRef(false);
   const [jobError, setJobError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -55,6 +90,22 @@ export default function Cutter() {
   useEffect(() => {
     api<SiteConfig>("/config").then(setConfig).catch(() => setConfig(null));
   }, []);
+
+  // Finished clips survive a reload until their links expire; drop them once expired.
+  useEffect(() => {
+    setResults(loadResults());
+    resultsLoaded.current = true;
+    const id = setInterval(() => setResults((rs) => rs.filter((r) => r.expiresAt > Date.now() / 1000 + 30)), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    if (!resultsLoaded.current) return;
+    try {
+      localStorage.setItem(RESULTS_KEY, JSON.stringify(results));
+    } catch {
+      /* storage full or disabled: results still work for this visit */
+    }
+  }, [results]);
 
   const limits = config?.limits;
 
@@ -195,7 +246,13 @@ export default function Cutter() {
   }
   const rowIssues = rows.map((r) => issueFor(r, true));
   const rowBlocking = rows.map((r) => issueFor(r, false));
-  const total = rows.reduce((acc, r) => {
+  // Only outputs that have no finished result yet are cut; already-cut ones are skipped.
+  const doneSigs = new Set(results.flatMap((r) => r.sigs));
+  const groups = groupRows(rows);
+  const groupDone = groups.map((g) => !!source && doneSigs.has(groupSig(source, quality, g)));
+  const pendingGroups = groups.filter((_, gi) => !groupDone[gi]);
+  const rowDone = new Set(groups.flatMap((g, gi) => (groupDone[gi] ? g.map((r) => r.id) : [])));
+  const total = pendingGroups.flat().reduce((acc, r) => {
     const s = smartParseTime(r.start), e = smartParseTime(r.end);
     return s !== null && e !== null && e > s ? acc + (e - s) : acc;
   }, 0);
@@ -203,7 +260,11 @@ export default function Cutter() {
   const needsCaptcha = !!config?.turnstile_site_key;
   const busyJob = job && (job.status === "queued" || job.status === "running");
   // Cut stays pressable so a press can reveal what's missing; it only goes ahead when nothing blocks.
-  const canCut = !!source && source.seekable && !submitting && !busyJob && (!needsCaptcha || !!token);
+  const canCut = !!source && source.seekable && !submitting && !busyJob && (!needsCaptcha || !!token)
+    && pendingGroups.length > 0;
+  const cutLabel = pendingGroups.length === 0 ? "All clips are cut ✓"
+    : pendingGroups.length === groups.length ? "Cut"
+    : `Cut ${pendingGroups.length} new clip${pendingGroups.length > 1 ? "s" : ""}`;
   const allValid = rowBlocking.every((x) => x === null) && !totalTooLong;
 
   async function onCut() {
@@ -212,21 +273,30 @@ export default function Cutter() {
       setAttempted(true);
       return;
     }
+    if (pendingGroups.length === 0) return;
     setJobError(null);
     setSubmitting(true);
     setJob(null);
+    const sigs = pendingGroups.map((g) => groupSig(source, quality, g));
     try {
       const { job_id } = await api<{ job_id: string }>("/jobs", {
         source_id: source.source_id,
         quality,
         turnstile_token: token,
-        clips: rows.map((r, i) => ({ name: r.name,
+        clips: pendingGroups.flatMap((g) => g.map((r, j) => ({ name: r.name,
           start: smartParseTime(r.start) ?? r.start, end: smartParseTime(r.end) ?? r.end,
-          combine_with_next: r.combine && i < rows.length - 1 })),
+          combine_with_next: j < g.length - 1 }))),
       });
       setSubmitting(false);
       const final = await poll<JobState>(`/jobs/${job_id}`, setJob, 1000, 20 * 60_000);
       if (final.status === "error") setJobError(final.error || "Processing failed.");
+      if (final.status === "done") {
+        setResults((rs) => [{
+          jobId: job_id, title: source.title, outputs: final.outputs, sigs,
+          expiresAt: final.expires_at ?? Date.now() / 1000 + (limits?.file_ttl_seconds ?? 3600),
+        }, ...rs.filter((r) => r.jobId !== job_id)]);
+        setJob(null);
+      }
     } catch (err) {
       setJobError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -341,6 +411,10 @@ export default function Cutter() {
                 {source.is_live && source.duration && (
                   <button type="button" className="btn-chip" onClick={() => lastSeconds(row, 30)}>Last 30 s</button>
                 )}
+                {rowDone.has(row.id) && !row.flash && (
+                  <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand-light"
+                    title="This clip is already cut: see Your clips below. Change it to cut it again.">✓ Cut</span>
+                )}
                 {row.flash && <span className="text-xs text-brand-light">✓ {row.flash}</span>}
                 {i < rows.length - 1 && (
                   <label className="ml-auto flex items-center gap-2 text-zinc-300">
@@ -380,13 +454,26 @@ export default function Cutter() {
           )}
 
           <button type="button" className="btn-primary w-full py-3 text-lg" disabled={!canCut} onClick={onCut}>
-            {submitting ? "Submitting…" : busyJob ? "Working…" : "Cut"}
+            {submitting ? "Submitting…" : busyJob ? "Working…" : cutLabel}
           </button>
           {jobError && <Alert kind="error">{jobError}</Alert>}
         </section>
       )}
 
       {job && <JobView job={job} />}
+
+      {results.length > 0 && (
+        <section className="space-y-3" aria-label="Your clips">
+          <div className="flex items-end justify-between">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">Your clips</h3>
+            <span className="text-xs text-zinc-500">Kept until the links expire (about 1 hour)</span>
+          </div>
+          {results.map((r) => (
+            <ResultCard key={r.jobId} result={r}
+              onDismiss={() => setResults((rs) => rs.filter((x) => x.jobId !== r.jobId))} />
+          ))}
+        </section>
+      )}
     </div>
   );
 }
@@ -459,6 +546,51 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
   );
 }
 
+function OutputList({ outputs }: { outputs: Output[] }) {
+  return (
+    <ul className="space-y-4">
+      {outputs.map((o) => (
+        <li key={o.file} className="cc-pop space-y-2">
+          <ClipPlayer src={o.url} title={o.name} downloadHref={`${o.url}&dl=1`} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm">
+              <div className="font-medium">{o.name}</div>
+              <div className="text-xs text-zinc-400">
+                {o.height}p{Math.round(o.fps)} · {o.duration.toFixed(1)} s · {formatBytes(o.size)} · {o.has_audio ? "AAC audio" : "no audio"}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <SaveAsButton url={o.url} file={o.file} />
+              <a className="btn-primary" href={`${o.url}&dl=1`} download={o.file.replace(/^\d+_/, "")}>Download MP4</a>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ResultCard({ result, onDismiss }: { result: Result; onDismiss: () => void }) {
+  const minsLeft = Math.max(1, Math.round((result.expiresAt - Date.now() / 1000) / 60));
+  return (
+    <section className="card cc-rise space-y-3">
+      <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
+        <span className="truncate">{result.title}</span>
+        <span className="flex shrink-0 items-center gap-2">
+          Expires in {minsLeft} min
+          <button type="button" onClick={onDismiss} aria-label="Remove from the list" title="Remove from the list"
+            className="grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white">
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </span>
+      </div>
+      <OutputList outputs={result.outputs} />
+    </section>
+  );
+}
+
 function JobView({ job }: { job: JobState }) {
   const pct = Math.round((job.progress || 0) * 100);
   return (
@@ -477,27 +609,7 @@ function JobView({ job }: { job: JobState }) {
           style={{ width: `${job.status === "error" ? 100 : pct}%` }} />
       </div>
       </>)}
-      {job.outputs?.length > 0 && (
-        <ul className="space-y-4">
-          {job.outputs.map((o) => (
-            <li key={o.file} className="cc-pop space-y-2">
-              <ClipPlayer src={o.url} title={o.name} downloadHref={`${o.url}&dl=1`} />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-sm">
-                  <div className="font-medium">{o.name}</div>
-                  <div className="text-xs text-zinc-400">
-                    {o.height}p{Math.round(o.fps)} · {o.duration.toFixed(1)} s · {formatBytes(o.size)} · {o.has_audio ? "AAC audio" : "no audio"}
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <SaveAsButton url={o.url} file={o.file} />
-                  <a className="btn-primary" href={`${o.url}&dl=1`} download={o.file.replace(/^\d+_/, "")}>Download MP4</a>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      {job.outputs?.length > 0 && <OutputList outputs={job.outputs} />}
       {job.status === "done" && (
         <p className="text-xs text-zinc-500">Files are deleted automatically about one hour after they are made.</p>
       )}

@@ -60,7 +60,10 @@ def probe_task(probe_id: str, url: str, cache_key: str) -> None:
             store.put_json(key, {"status": "running", "stage": "Grabbing a thumbnail from the stream"}, 600)
             data["thumbnail"] = _stream_thumbnail(source_id, data)
         store.put_json(f"source:{source_id}", data, SOURCE_TTL)
-        result = {"source_id": source_id, **{k: v for k, v in data.items() if k != "url"}}
+        # source_key: stable per link (unlike source_id, which is per lookup), so the page can tell
+        # a clip was already cut from this video even after looking the link up again.
+        result = {"source_id": source_id, "source_key": cache_key.rsplit(":", 1)[-1][:16],
+                  **{k: v for k, v in data.items() if k != "url"}}
         store.put_json(key, {"status": "done", "result": result}, 600)
         # Live sources change every second; cache them briefly.
         store.put_json(cache_key, result, 20 if src.is_live else 300)

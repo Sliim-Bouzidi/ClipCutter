@@ -79,6 +79,8 @@ export type SiteConfig = {
 
 export type Source = {
   source_id: string;
+  /** Stable per video link (source_id changes with every lookup). */
+  source_key?: string;
   site: "kick" | "twitch" | "youtube";
   title: string;
   duration: number | null;
