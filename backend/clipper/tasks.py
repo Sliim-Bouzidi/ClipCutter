@@ -74,8 +74,9 @@ def probe_task(probe_id: str, url: str, cache_key: str) -> None:
 PREVIEW_PAD = 8.0
 
 
-def preview_task(preview_id: str, source_id: str, at: float, quality: str) -> None:
-    """A short playable preview (at-8 s .. at+8 s) so the user can scrub to the exact moment.
+def preview_task(preview_id: str, source_id: str, at: float, quality: str, until: float | None = None) -> None:
+    """A playable preview so the user can scrub to the exact moments: the whole clip (at-8 s .. until+8 s)
+    or, without `until`, the 16 s around `at`.
 
     It uses the same quality as the cut: renditions of one stream are not time-aligned (Kick's 480p
     ran ~2 s off its 1080p60), while one rendition is consistent whatever the section start. So
@@ -88,15 +89,17 @@ def preview_task(preview_id: str, source_id: str, at: float, quality: str) -> No
         src = store.get_json(f"source:{source_id}")
         if not src:
             raise pipeline.PipelineError("This link expired; paste it again.")
-        sec = pipeline.plan_section(at, at, src.get("duration"), pad=PREVIEW_PAD)
-        part = pipeline.download_section(src["url"], quality, sec, work, "pv", 150)
+        end = until if until and until > at else at
+        sec = pipeline.plan_section(at, end, src.get("duration"), pad=PREVIEW_PAD)
+        span = sec.end - sec.start
+        part = pipeline.download_section(src["url"], quality, sec, work, "pv", 120 + span * 2)
         out_dir = os.path.join(settings.output_dir, preview_id)
         os.makedirs(out_dir, exist_ok=True)
-        pipeline.run(pipeline.proxy_args(part, os.path.join(out_dir, "preview.mp4")), 90)
+        pipeline.run(pipeline.proxy_args(part, os.path.join(out_dir, "preview.mp4")), 60 + span * 2)
         pipeline.run(pipeline.preview_args(part, sec.offset, os.path.join(out_dir, "poster.jpg")), 30)
         span = pipeline.media_summary(os.path.join(out_dir, "preview.mp4"))["duration"]
         store.put_json(key, {
-            "status": "done", "at": at, "base": sec.start, "span": round(span, 3),
+            "status": "done", "at": at, "until": until, "base": sec.start, "span": round(span, 3),
             "url": signing.sign(preview_id, "preview.mp4"),
             "poster": signing.sign(preview_id, "poster.jpg"),
         }, 900)

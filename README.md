@@ -233,10 +233,10 @@ sequenceDiagram
     Q->>F: run
     F->>S: yt-dlp -J (title, length, qualities, live?)
     F-->>W: video card (+ a stream frame if there is no thumbnail)
-    U->>W: type rough start / end, press "Check start"
+    U->>W: type rough start / end, press "Preview clip"
     W->>A: POST /api/preview
-    Q->>F: download the 16 s around it, same quality as the cut
-    F-->>U: playable preview → "Set start here"
+    Q->>F: download start-8 s → end+8 s, same quality as the cut
+    F-->>U: playable 720p preview → "Set start / end here"
     U->>W: press Cut
     W->>A: POST /api/jobs (limits, rate limit, captcha checked)
     A->>Q: enqueue cut (cut queue)
