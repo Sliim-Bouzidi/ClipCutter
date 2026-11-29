@@ -56,6 +56,8 @@ def probe_task(probe_id: str, url: str, cache_key: str) -> None:
         src = ytdlp.probe(url)
         source_id = store.new_id()
         data = src.to_dict()
+        # When the length was measured: a live stream's replay keeps growing after this.
+        data["probed_at"] = store.now()
         if not data.get("thumbnail") and data.get("seekable"):
             store.put_json(key, {"status": "running", "stage": "Grabbing a thumbnail from the stream"}, 600)
             data["thumbnail"] = _stream_thumbnail(source_id, data)

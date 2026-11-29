@@ -109,6 +109,20 @@ export default function Cutter() {
 
   const limits = config?.limits;
 
+  // A live replay keeps growing after the lookup measured it: tick a clock so the page knows
+  // where the stream is now (and so does every check below).
+  // 0 until the browser sets it (Date.now() is not allowed while the page is prerendered).
+  const [nowSec, setNowSec] = useState(0);
+  useEffect(() => {
+    if (!source?.is_live) return;
+    setNowSec(Date.now() / 1000);
+    const id = setInterval(() => setNowSec(Date.now() / 1000), 1000);
+    return () => clearInterval(id);
+  }, [source?.is_live]);
+  const videoLength: number | null = !source?.duration ? null
+    : source.is_live && source.probed_at && nowSec ? source.duration + Math.max(0, nowSec - source.probed_at)
+    : source.duration;
+
   async function onProbe(e?: React.FormEvent) {
     e?.preventDefault();
     setProbeError(null);
@@ -191,11 +205,12 @@ export default function Cutter() {
         next.end = formatTime(e);
         notes.push("Swapped start and end");
       }
-      const dur = source?.duration;
+      const dur = videoLength;
       if (dur && e !== null && e > dur) {
         e = Math.floor(dur);
         next.end = formatTime(e);
-        notes.push(`End moved to the end of the video (${formatTime(e)})`);
+        notes.push(source?.is_live ? `End moved to where the stream is now (${formatTime(e)})`
+          : `End moved to the end of the video (${formatTime(e)})`);
       }
     }
     update(id, { start: next.start, end: next.end, touched: next.touched });
@@ -219,8 +234,8 @@ export default function Cutter() {
   }
 
   function lastSeconds(row: ClipRow, secs: number) {
-    if (!source?.duration) return;
-    const end = Math.max(0, source.duration - 2);
+    if (!videoLength) return;
+    const end = Math.max(0, Math.floor(videoLength) - 2);
     update(row.id, { start: formatTime(Math.max(0, end - secs)), end: formatTime(end) });
   }
 
@@ -230,11 +245,13 @@ export default function Cutter() {
     const show = (f: Field) => !gated || attempted || !!r.touched?.[f];
     const s = smartParseTime(r.start);
     const e = smartParseTime(r.end);
-    const dur = source?.duration;
+    const dur = videoLength;
     if (!r.start.trim()) return show("start") ? { field: "start", msg: "Add a start time." } : null;
     if (s === null) return show("start") ? { field: "start", msg: "Can't read this start time. Try h:mm:ss, e.g. 1:02:03." } : null;
     if (dur && s >= dur)
-      return show("start") ? { field: "start", msg: `Start is after the end of the video (it is ${formatTime(dur)} long).` } : null;
+      return show("start") ? { field: "start", msg: source?.is_live
+        ? `That's ahead of the stream: it is only at ${formatTime(Math.floor(dur))} right now.`
+        : `Start is after the end of the video (it is ${formatTime(dur)} long).` } : null;
     if (!r.end.trim()) return show("end") ? { field: "end", msg: "Add an end time." } : null;
     if (e === null) return show("end") ? { field: "end", msg: "Can't read this end time. Try h:mm:ss, e.g. 1:02:33." } : null;
     if (e <= s) return show("end") ? { field: "end", msg: "The clip needs some length: the end is the same as the start." } : null;
@@ -347,7 +364,11 @@ export default function Cutter() {
               <span className="pill">{SITE_LABEL[source.site]}</span>
               {source.is_live ? <span className="pill bg-red-600/90 text-white">● LIVE</span>
                 : <span className="pill">Not live</span>}
-              {source.duration ? <span className="pill">Length {formatTime(source.duration)}</span> : null}
+              {source.is_live && videoLength ? (
+                <span className="pill font-mono" title="Where the stream's replay is now. It keeps counting.">
+                  Live now {formatTime(Math.floor(videoLength))}
+                </span>
+              ) : source.duration ? <span className="pill">Length {formatTime(source.duration)}</span> : null}
               {source.uploader && <span className="pill">{source.uploader}</span>}
             </div>
             <h2 className="break-words text-lg font-semibold leading-snug">{source.title}</h2>
@@ -408,7 +429,7 @@ export default function Cutter() {
                   title="Watch the whole clip (plus 8 s around it) and set the exact start and end">
                   ▶ Preview clip
                 </button>
-                {source.is_live && source.duration && (
+                {source.is_live && !!videoLength && (
                   <button type="button" className="btn-chip" onClick={() => lastSeconds(row, 30)}>Last 30 s</button>
                 )}
                 {rowDone.has(row.id) && !row.flash && (

@@ -108,6 +108,17 @@ def test_dead_job_is_reaped(client):
     assert int(client.redis.get(f"active:{store.ip_hash('7.7.7.7')}") or 0) == 0
 
 
+def test_live_source_length_grows_after_lookup(client):
+    # Looked up 10 minutes ago at 5000 s long and still live: 5000 s + 600 s is valid now.
+    store.put_json("source:" + "b" * 32, {"url": "https://kick.com/x/videos/2", "duration": 5000,
+                                           "seekable": True, "is_live": True,
+                                           "probed_at": store.now() - 600}, 600, client.redis)
+    body = {"source_id": "b" * 32, "quality": "1080p60", "clips": [{"start": 5400, "end": 5430}]}
+    assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "4.4.4.4"}).status_code == 200
+    body["clips"] = [{"start": 6000, "end": 6030}]  # still in the future
+    assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "4.4.4.5"}).status_code == 400
+
+
 def test_preview_whole_clip_range(client):
     h = {"x-forwarded-for": "6.6.6.6"}
     base = {"source_id": "a" * 32, "quality": "1080p60", "at": "1:00:00"}
