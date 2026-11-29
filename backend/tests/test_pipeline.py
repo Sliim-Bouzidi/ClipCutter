@@ -167,3 +167,18 @@ def test_no_cookies_flag_without_a_file(monkeypatch):
 ])
 def test_clean_title(raw, clean):
     assert ytdlp.clean_title(raw) == clean
+
+
+@pytest.mark.skipif(not HAVE_FFMPEG, reason="ffmpeg not installed")
+def test_last_n_clip_survives_the_window_sliding(source_video, tmp_path, monkeypatch):
+    # The live window moved on between choosing the clip and downloading it: the part starts 3 s late.
+    monkeypatch.setattr(pipeline, "download_part", lambda *a, **k: (source_video, 13.0))
+    out = str(tmp_path / "last.mp4")
+    clip = Clip("Last 10 s", 10.0, 20.0, flexible_start=True)
+    info = pipeline.cut_group("u", "1080p60", None, [clip], str(tmp_path), out, time.monotonic() + 120,
+                              lambda f: None, "g0")
+    assert abs(info["duration"] - 7.0) < 0.15
+    # A clip with typed times still refuses instead of silently cutting something else.
+    with pytest.raises(pipeline.PipelineError, match="older than"):
+        pipeline.cut_group("u", "1080p60", None, [Clip("typed", 10.0, 20.0)], str(tmp_path), out,
+                           time.monotonic() + 120, lambda f: None, "g1")
