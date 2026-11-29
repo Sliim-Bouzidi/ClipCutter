@@ -134,3 +134,23 @@ def test_proxy_keeps_timeline(source_video, tmp_path):
     info = pipeline.media_summary(out)
     assert info["height"] == 720 and info["has_audio"]
     assert abs(info["duration"] - 40.0) < 0.2
+
+
+def test_cookies_are_passed_as_a_writable_copy(tmp_path, monkeypatch):
+    import dataclasses
+    import os
+    import stat
+    src = tmp_path / "cookies.txt"
+    src.write_text("# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tx\n")
+    os.chmod(src, stat.S_IREAD)  # mounted read-only on the server
+    monkeypatch.setattr(ytdlp, "settings", dataclasses.replace(ytdlp.settings, ytdlp_cookies_file=str(src)))
+    args = ytdlp.base_args()
+    used = args[args.index("--cookies") + 1]
+    assert used != str(src) and os.access(used, os.W_OK)
+    assert open(used).read() == src.read_text()
+
+
+def test_no_cookies_flag_without_a_file(monkeypatch):
+    import dataclasses
+    monkeypatch.setattr(ytdlp, "settings", dataclasses.replace(ytdlp.settings, ytdlp_cookies_file="/nope/cookies.txt"))
+    assert "--cookies" not in ytdlp.base_args()

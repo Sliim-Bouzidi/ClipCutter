@@ -200,6 +200,7 @@ Deployments stay off until you set these in **GitHub → Settings → Secrets an
 | Variable | `DEPLOY_KNOWN_HOSTS` | output of `ssh-keyscan -t ed25519 <ip>` (the server's identity) |
 | Secret | `DEPLOY_SSH_KEY` | the private key: `cat ~/.ssh/clipcutter` |
 | Secret (optional) | `ENV_PROD` | a full `.env` to write on the server each deploy; without it the server's own `.env` is kept |
+| Secret (optional) | `YTDLP_COOKIES` | a `cookies.txt` from a **throwaway** Google account, so YouTube works from the datacenter IP (written to `secrets/cookies.txt`; only sent to YouTube) |
 
 Also create an environment named `production` (Settings → Environments); add required reviewers there if you
 want to approve each deployment. Tip: make the two `clipcutter-*` packages public on GitHub (Packages →

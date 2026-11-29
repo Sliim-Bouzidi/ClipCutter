@@ -127,6 +127,22 @@ jobs:
           if [ -n "$ENV_PROD" ]; then
             printf '%s\n' "$ENV_PROD" | tr -d '\r' | ssh server 'umask 077; cat > /opt/clipcutter/.env'
           fi
+      - name: YouTube cookies (only if the YTDLP_COOKIES secret is set)
+        env:
+          YTDLP_COOKIES: ${{ secrets.YTDLP_COOKIES }}
+        # A Netscape cookies.txt from a throwaway Google account: gets past YouTube's bot check from a
+        # datacenter IP. Cookies are scoped by domain, so they are only ever sent to YouTube.
+        run: |
+          if [ -n "$YTDLP_COOKIES" ]; then
+            printf '%s\n' "$YTDLP_COOKIES" | tr -d '\r' | ssh server '
+              set -e
+              mkdir -p /opt/clipcutter/secrets
+              umask 022
+              cat > /opt/clipcutter/secrets/cookies.txt
+              cd /opt/clipcutter
+              sed -i "/^YTDLP_COOKIES_FILE=/d" .env
+              echo "YTDLP_COOKIES_FILE=/secrets/cookies.txt" >> .env'
+          fi
       - name: Deploy (pull, start, health check, rollback on failure)
         env:
           GHCR_TOKEN: ${{ github.token }}
