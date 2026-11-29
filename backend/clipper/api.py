@@ -79,6 +79,8 @@ class JobIn(BaseModel):
 class PreviewIn(BaseModel):
     source_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     at: str | float
+    # Optional: preview the whole clip (at .. until), not just the seconds around `at`.
+    until: str | float | None = None
     quality: str = Field(max_length=10)
 
 
@@ -163,6 +165,18 @@ def create_preview(body: PreviewIn, request: Request) -> dict:
         raise HTTPException(400, str(exc)) from exc
     if src.get("duration") and at >= src["duration"]:
         raise HTTPException(400, "That time is past the end of the video.")
+    until = None
+    if body.until not in (None, ""):
+        try:
+            until = parse_time(body.until)
+        except TimeError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if until <= at:
+            until = None
+        elif until - at > settings.max_clip_seconds:
+            raise HTTPException(400, f"Previews cover at most {settings.max_clip_seconds} s, like a clip.")
+        elif src.get("duration"):
+            until = min(until, src["duration"])
     quality = _validate_quality(body.quality)
     r = store.get_redis()
     ratelimit.hit(r, "preview", who(request), settings.previews_per_minute_per_ip, 60)
@@ -171,8 +185,9 @@ def create_preview(body: PreviewIn, request: Request) -> dict:
         return busy()  # type: ignore[return-value]
     pid = store.new_id()
     store.put_json(f"preview:{pid}", {"status": "queued"}, 900, r)
-    q.enqueue(tasks.preview_task, pid, body.source_id, at, quality,
-              job_timeout=240, result_ttl=0, failure_ttl=300)
+    span = (until - at) if until else 0
+    q.enqueue(tasks.preview_task, pid, body.source_id, at, quality, until,
+              job_timeout=int(240 + span * 3), result_ttl=0, failure_ttl=300)
     return {"preview_id": pid}
 
 

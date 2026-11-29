@@ -106,3 +106,16 @@ def test_dead_job_is_reaped(client):
     state = client.get(f"/api/jobs/{job_id}").json()
     assert state["status"] == "error" and "restarted" in state["error"]
     assert int(client.redis.get(f"active:{store.ip_hash('7.7.7.7')}") or 0) == 0
+
+
+def test_preview_whole_clip_range(client):
+    h = {"x-forwarded-for": "6.6.6.6"}
+    base = {"source_id": "a" * 32, "quality": "1080p60", "at": "1:00:00"}
+    r = client.post("/api/preview", json={**base, "until": "1:00:34"}, headers=h)
+    assert r.status_code == 200, r.text
+    args = client.enqueued[-1][0]
+    assert args[3] == 3600.0 and args[5] == 3634.0  # at, until
+    too_long = client.post("/api/preview", json={**base, "until": "1:10:00"}, headers=h)
+    assert too_long.status_code == 400
+    only_start = client.post("/api/preview", json=base, headers=h)
+    assert only_start.status_code == 200 and client.enqueued[-1][0][5] is None

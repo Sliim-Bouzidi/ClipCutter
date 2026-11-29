@@ -9,9 +9,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 
 type Mark = "start" | "end";
 type Preview = {
-  kind: Mark;
+  /** "clip": the whole clip (start → end); "start": only the 16 s around the start (no end yet). */
+  kind: "clip" | "start";
   status: "loading" | "done" | "error";
   at: number;
+  until?: number;
   url?: string;
   poster?: string;
   /** Absolute time (in the cut's clock) of the preview video's 0 s. */
@@ -82,28 +84,33 @@ export default function Cutter() {
   const update = (id: number, patch: Partial<ClipRow>) =>
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
-  const requestPreview = useCallback(async (row: ClipRow, kind: Mark) => {
+  const requestPreview = useCallback(async (row: ClipRow) => {
     if (!source) return;
-    const at = parseTime(kind === "start" ? row.start : row.end);
+    const at = smartParseTime(row.start);
     if (at === null) {
-      update(row.id, { preview: { kind, status: "error", at: 0, error: `Type a ${kind} time first (e.g. 1:02:03).` } });
+      update(row.id, { preview: { kind: "start", status: "error", at: 0, error: "Type a start time first (e.g. 1:02:03)." } });
       return;
     }
-    update(row.id, { preview: { kind, status: "loading", at } });
+    const endT = smartParseTime(row.end);
+    const until = endT !== null && endT > at && (!limits || endT - at <= limits.max_clip_seconds) ? endT : undefined;
+    const kind = until !== undefined ? "clip" : "start";
+    update(row.id, { preview: { kind, status: "loading", at, until } });
     try {
-      const { preview_id } = await api<{ preview_id: string }>("/preview", { source_id: source.source_id, at, quality });
+      const { preview_id } = await api<{ preview_id: string }>("/preview", {
+        source_id: source.source_id, at, until, quality,
+      });
       const res = await poll<{ status: string; url?: string; poster?: string; base?: number; error?: string }>(
-        `/preview/${preview_id}`, undefined, 800, 4 * 60_000);
+        `/preview/${preview_id}`, undefined, 800, 8 * 60_000);
       setRows((rs) => rs.map((r) => {
-        if (r.id !== row.id || r.preview?.at !== at || r.preview?.kind !== kind) return r; // replaced meanwhile
+        if (r.id !== row.id || r.preview?.at !== at || r.preview?.until !== until) return r; // replaced meanwhile
         return { ...r, preview: res.status === "done"
-          ? { kind, status: "done", at, url: res.url, poster: res.poster, base: res.base }
-          : { kind, status: "error", at, error: res.error || "Preview failed." } };
+          ? { kind, status: "done", at, until, url: res.url, poster: res.poster, base: res.base }
+          : { kind, status: "error", at, until, error: res.error || "Preview failed." } };
       }));
     } catch (err) {
-      update(row.id, { preview: { kind, status: "error", at, error: err instanceof Error ? err.message : "Preview failed." } });
+      update(row.id, { preview: { kind, status: "error", at, until, error: err instanceof Error ? err.message : "Preview failed." } });
     }
-  }, [source, quality]);
+  }, [source, quality, limits]);
 
   function flash(id: number, msg: string) {
     update(id, { flash: msg });
@@ -327,13 +334,9 @@ export default function Cutter() {
                   onClick={() => setRows((rs) => rs.filter((r) => r.id !== row.id))}>Remove</button>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <button type="button" className="btn-chip" onClick={() => requestPreview(row, "start")}
-                  title="Play the seconds around the start and pick the exact moment">
-                  ▶ Check start
-                </button>
-                <button type="button" className="btn-chip" onClick={() => requestPreview(row, "end")}
-                  title="Play the seconds around the end and pick the exact moment">
-                  ▶ Check end
+                <button type="button" className="btn-chip" onClick={() => requestPreview(row)}
+                  title="Watch the whole clip (plus 8 s around it) and set the exact start and end">
+                  ▶ Preview clip
                 </button>
                 {source.is_live && source.duration && (
                   <button type="button" className="btn-chip" onClick={() => lastSeconds(row, 30)}>Last 30 s</button>
@@ -349,8 +352,8 @@ export default function Cutter() {
               </div>
               {i === 0 && !row.preview && (
                 <p className="text-xs text-zinc-500">
-                  Type rough times (h:mm:ss), then press <em>Check start</em>: you get the 16 seconds around it.
-                  Play or drag to the exact moment and press <em>Set start here</em>. Same for the end.
+                  Type rough times (h:mm:ss), then press <em>Preview clip</em> to watch it with 8 s extra on each
+                  side. Play or drag to the exact moment and press <em>Set start here</em> or <em>Set end here</em>.
                   {source.is_live ? " Live replays often run ~7 s behind the live player, so checking helps." : ""}
                 </p>
               )}
@@ -396,13 +399,22 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
 }) {
   const [playhead, setPlayhead] = useState<number | null>(null);
   const abs = p.base !== undefined && playhead !== null ? p.base + playhead : p.at;
+  const last = p.until ?? p.at;
+  const span = last - p.at + 16;
+  // Highlight the button for the end of the clip the playhead is nearer to.
+  const nearer: Mark = p.until !== undefined && Math.abs(abs - p.until) < Math.abs(abs - p.at) ? "end" : "start";
+  const etaSeconds = Math.round(15 + span * 0.35);
   return (
     <div className="cc-rise space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="text-zinc-400">
-          Around the <span className="font-medium text-zinc-200">{p.kind}</span>
+          {p.kind === "clip" ? (
+            <>Clip preview <span className="text-zinc-500">(+8 s each side)</span></>
+          ) : (
+            <>Around the <span className="font-medium text-zinc-200">start</span></>
+          )}
           <span className="ml-2 font-mono text-zinc-500">
-            {formatTime(Math.max(0, p.at - 8))} → {formatTime(p.at + 8)}
+            {formatTime(Math.max(0, p.at - 8))} → {formatTime(last + 8)}
           </span>
         </span>
         <button type="button" onClick={onClose} aria-label="Close preview" title="Close"
@@ -415,8 +427,8 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
       {p.status === "loading" && (
         <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-xl bg-white/[0.03] px-6 text-center text-sm text-zinc-400">
           <span className="size-5 animate-spin rounded-full border-2 border-white/15 border-t-brand" aria-hidden />
-          <span>Loading the 16 s around {formatTime(p.at)} at {quality}</span>
-          <span className="text-xs text-zinc-500">About 15–20 seconds</span>
+          <span>Preparing {Math.round(span)} s of video at {quality}</span>
+          <span className="text-xs text-zinc-500">About {etaSeconds < 60 ? `${etaSeconds} seconds` : `${Math.round(etaSeconds / 60)} min`}</span>
         </div>
       )}
       {p.status === "error" && (
@@ -432,11 +444,11 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
             </div>
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={() => onSet("start", abs)}
-                className={p.kind === "start" ? "btn-primary py-2" : "btn-ghost py-2"}>
+                className={nearer === "start" ? "btn-primary py-2" : "btn-ghost py-2"}>
                 Set start here
               </button>
               <button type="button" onClick={() => onSet("end", abs)}
-                className={p.kind === "end" ? "btn-primary py-2" : "btn-ghost py-2"}>
+                className={nearer === "end" ? "btn-primary py-2" : "btn-ghost py-2"}>
                 Set end here
               </button>
             </div>
