@@ -62,5 +62,5 @@ def test_download_older_than_window_explains(tmp_path, monkeypatch):
     segs = parse_playlist(PLAYLIST, "https://x/")
     monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index.m3u8"])
     monkeypatch.setattr(youtube_live, "window", lambda url: segs)
-    with pytest.raises(youtube_live.LiveWindowError, match="last hour"):
+    with pytest.raises(youtube_live.LiveWindowError, match="live window"):
         youtube_live.download("u", "1080p60", T0 - 3600, 10, 20, str(tmp_path / "p.ts"), deadline=1e18)

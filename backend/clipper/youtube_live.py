@@ -1,8 +1,10 @@
 """YouTube streams that are still live: clip from the HLS playlist's rolling window.
 
 yt-dlp cannot download part of a YouTube stream while it is live ("This format cannot be partially
-downloaded"). YouTube's live HLS playlist, though, lists the last ~60 minutes as 5-second MPEG-TS
-segments, with #EXT-X-PROGRAM-DATE-TIME timestamps. So:
+downloaded"). YouTube's live HLS playlist, though, lists recent 5-second MPEG-TS segments with
+#EXT-X-PROGRAM-DATE-TIME timestamps. How far back it reaches depends on who asks: about an hour from a
+home connection, but only ~30 s from a datacenter IP using cookies (measured on the Azure server,
+2026-11-29, with every yt-dlp client). So:
 
   stream clock (what the user types, 0 = stream start) --(stream_start epoch)--> wall-clock time
   --(segment timestamps)--> the segments covering the clip, downloaded and joined into one .ts
@@ -161,8 +163,8 @@ def download(page_url: str, quality: str, stream_start: float, start: float, end
     if not chosen:
         oldest = max(0.0, segments[0].start - stream_start) if segments else 0.0
         raise LiveWindowError(
-            "That part isn't in YouTube's live window any more (it keeps about the last hour; "
-            f"the oldest clip-able time right now is {_clock(oldest)}). It can be clipped once the stream ends.")
+            "That part isn't in YouTube's live window any more (the oldest reachable time right now is "
+            f"{_clock(oldest)}). It can be clipped once the stream ends.")
     span = chosen[-1].end - chosen[0].start
     if len(urls) == 1:  # muxed playlist: the segments are the file
         _write(chosen, out_path, deadline, on_seconds)
