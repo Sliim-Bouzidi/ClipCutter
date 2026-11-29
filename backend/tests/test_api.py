@@ -140,6 +140,6 @@ def test_youtube_live_rejects_starts_older_than_the_window(client):
                                            "probed_at": store.now() - 60}, 600, client.redis)
     body = {"source_id": "c" * 32, "quality": "1080p60", "clips": [{"start": "2:59:00", "end": "2:59:30"}]}
     r = client.post("/api/jobs", json=body, headers={"x-forwarded-for": "3.3.3.3"})
-    assert r.status_code == 400 and "last hour" in r.json()["detail"]
+    assert r.status_code == 400 and "no longer reachable" in r.json()["detail"]
     body["clips"] = [{"start": "3:30:00", "end": "3:30:30"}]
     assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "3.3.3.4"}).status_code == 200

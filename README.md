@@ -112,7 +112,7 @@ flowchart TD
     K -->|"Twitch channel"| T1{"In-progress archive VOD?<br/><sub>needs 'store past broadcasts'</sub>"}
     T1 -->|"yes"| T2["✅ Clip the archive"]
     T1 -->|"no"| T3["❌ Explain: no replay yet"]
-    K -->|"YouTube live"| Y1["❌ Explain: can't seek a live YouTube stream;<br/>clip the replay once it ends"]
+    K -->|"YouTube live"| Y1["⚠️ Clip its recent part from the HLS window<br/><sub>~30 s from a datacenter, ~1 h from a home IP; older: wait for the replay</sub>"]
     K -->|"Any VOD / replay"| V1["✅ Clip normally"]
 ```
 
@@ -120,7 +120,7 @@ flowchart TD
 |---|---|
 | Kick | `yt-dlp --flat-playlist -J https://kick.com/<channel>/videos`: the entry with `is_live: true` is a seekable replay at `/videos/<id>`. Its clock usually runs about 7 s behind the live player, hence the preview and shift buttons. Paste either the channel URL or the replay URL. |
 | Twitch | Paste the channel URL. If the streamer keeps past broadcasts, the in-progress archive VOD is used. If not, the UI explains that it can't be clipped yet. |
-| YouTube | yt-dlp can't cut a time range out of a YouTube stream that is still live, so the UI says so clearly. Once the stream ends, the replay is a normal video and works. |
+| YouTube | yt-dlp can't cut part of a live YouTube stream, so `youtube_live.py` reads YouTube's live HLS playlist (5 s segments with timestamps) and downloads only the segments needed. How far back that reaches depends on the server's IP: measured **~30 s from the Azure server** (with cookies), ~1 h from a home connection. The page shows the real "Clip from" time. Anything older: clip the replay once the stream ends (then it's a normal video). |
 
 ## Quick start (local)
 

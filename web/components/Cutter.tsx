@@ -252,7 +252,7 @@ export default function Cutter() {
     if (!r.start.trim()) return show("start") ? { field: "start", msg: "Add a start time." } : null;
     if (s === null) return show("start") ? { field: "start", msg: "Can't read this start time. Try h:mm:ss, e.g. 1:02:03." } : null;
     if (earliestStart !== null && s < earliestStart)
-      return show("start") ? { field: "start", msg: `YouTube only keeps about the last hour of a live stream: `
+      return show("start") ? { field: "start", msg: `That part of the live stream is no longer reachable on YouTube: `
         + `start at ${formatTime(Math.ceil(earliestStart))} or later (or clip it once the stream ends).` } : null;
     if (dur && s >= dur)
       return show("start") ? { field: "start", msg: source?.is_live
@@ -376,7 +376,7 @@ export default function Cutter() {
                 </span>
               ) : source.duration ? <span className="pill">Length {formatTime(source.duration)}</span> : null}
               {earliestStart !== null && (
-                <span className="pill font-mono" title="YouTube keeps about the last hour of a live stream">
+                <span className="pill font-mono" title="The oldest moment of this live stream YouTube still lets us reach">
                   Clip from {formatTime(Math.ceil(earliestStart))}
                 </span>
               )}

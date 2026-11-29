@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import unicodedata
 from dataclasses import dataclass, field
 
 from . import youtube_live
@@ -158,12 +159,20 @@ def _thumb(info: dict) -> str | None:
     return thumbs[-1]["url"] if thumbs else None
 
 
+def clean_title(title: str) -> str:
+    """Drop decoration streamers put in front of titles (🔴, ●, |, -...) so the card reads cleanly."""
+    t = (title or "").strip()
+    while t and (unicodedata.category(t[0]) in ("So", "Sk", "Cf", "Zs", "Mn") or t[0] in "●•◉|-–—:~*"):
+        t = t[1:].lstrip()
+    return t or (title or "").strip()
+
+
 def _info_to_source(parsed: ParsedUrl, info: dict, url: str, notice: str | None = None) -> SourceInfo:
     live = bool(info.get("is_live")) or info.get("live_status") == "is_live"
     return SourceInfo(
         site=parsed.site,
         url=url,
-        title=(info.get("title") or info.get("fulltitle") or "Untitled")[:300],
+        title=clean_title(info.get("title") or info.get("fulltitle") or "Untitled")[:300],
         duration=float(info["duration"]) if info.get("duration") else None,
         is_live=live,
         seekable=True,
@@ -195,9 +204,14 @@ def probe(raw_url: str) -> SourceInfo:
             src.stream_start = live["stream_start"]
             src.duration = round(live["position"], 1)
             src.live_window_start = round(live["window_start"], 1)
-            src.notice = ("This stream is still live. YouTube keeps about the last hour of it, so you can "
-                          f"clip from {youtube_live._clock(live['window_start'])} onward (this moves forward "
-                          "as the stream goes on). Older parts can be clipped once the stream ends.")
+            # How far back YouTube lets *this* server go: about an hour from a home connection, but as
+            # little as ~30 s from a datacenter. Say what it really is.
+            back = max(0.0, live["position"] - live["window_start"])
+            span = f"{int(back // 60)} min" if back >= 120 else f"{int(back)} seconds"
+            src.notice = (f"This stream is still live. YouTube only lets us go back about {span} in it, so you "
+                          f"can clip from {youtube_live._clock(live['window_start'])} onward"
+                          + (" (use Last 30 s to grab what just happened)" if back < 120 else "")
+                          + ". Anything older can be clipped once the stream ends.")
         except Exception:  # noqa: BLE001 - no usable window: say so instead of failing the lookup
             src.seekable = False
             src.notice = ("YouTube doesn't allow seeking back in this live stream. Come back when the "

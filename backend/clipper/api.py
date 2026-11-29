@@ -166,8 +166,8 @@ def create_preview(body: PreviewIn, request: Request) -> dict:
     duration = store.current_duration(src)
     earliest = store.earliest_start(src)
     if earliest is not None and at < earliest:
-        raise HTTPException(400, f"YouTube only keeps about the last hour of a live stream: preview from "
-                                 f"{format_time(earliest)} or later.")
+        raise HTTPException(400, f"That part of the live stream is no longer reachable on YouTube: preview "
+                                 f"from {format_time(earliest)} or later.")
     if duration and at >= duration:
         raise HTTPException(400, "That time is past the end of the video.")
     until = None
@@ -251,8 +251,8 @@ async def create_job(body: JobIn, request: Request):
     if earliest is not None:
         for c in clips:
             if c["start"] < earliest:
-                raise HTTPException(400, f"{c['name']}: YouTube only keeps about the last hour of a live "
-                                         f"stream. Start at {format_time(earliest)} or later, or clip it "
+                raise HTTPException(400, f"{c['name']}: that part of the live stream is no longer reachable "
+                                         f"on YouTube. Start at {format_time(earliest)} or later, or clip it "
                                          "once the stream ends.")
 
     ip = client_ip(request)

@@ -154,3 +154,16 @@ def test_no_cookies_flag_without_a_file(monkeypatch):
     import dataclasses
     monkeypatch.setattr(ytdlp, "settings", dataclasses.replace(ytdlp.settings, ytdlp_cookies_file="/nope/cookies.txt"))
     assert "--cookies" not in ytdlp.base_args()
+
+
+
+@pytest.mark.parametrize("raw,clean", [
+    ("🔴Live : Arsenal vs Manchester City", "Live : Arsenal vs Manchester City"),
+    ("🔴 🔴 LIVE | TUNESF Finals", "LIVE | TUNESF Finals"),
+    ("🐝LIVE🐝CLICK", "LIVE🐝CLICK"),
+    ("Tunisian Esports Super League", "Tunisian Esports Super League"),
+    ("[EN] Worlds 2026 Finals", "[EN] Worlds 2026 Finals"),
+    ("🔴", "🔴"),
+])
+def test_clean_title(raw, clean):
+    assert ytdlp.clean_title(raw) == clean
