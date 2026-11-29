@@ -7,7 +7,7 @@ import shutil
 import threading
 import time
 
-from . import pipeline, ratelimit, signing, store, ytdlp
+from . import pipeline, ratelimit, signing, store, youtube_live, ytdlp
 from .config import settings
 from .urls import UrlError
 
@@ -123,6 +123,36 @@ def _short(msg: str) -> str:
     return msg[:300]
 
 
+# The live replay of Kick/Twitch is published a little behind our estimate of the stream's length.
+LIVE_EDGE_MARGIN = 10
+
+
+def resolve_last(clips: list[dict], src: dict, quality: str) -> list[dict]:
+    """Turn "the last N seconds" clips into real times, from the live edge as it is right now."""
+    if not any(c.get("last") for c in clips):
+        return clips
+    if src.get("youtube_live") and src.get("stream_start"):
+        try:
+            oldest, edge = youtube_live.bounds(src["url"], quality, float(src["stream_start"]))
+        except youtube_live.LiveWindowError as exc:
+            raise pipeline.PipelineError(str(exc)) from exc
+        edge -= 0.5
+    else:
+        oldest = 0.0
+        length = store.current_duration(src) or 0.0
+        edge = length - LIVE_EDGE_MARGIN if src.get("is_live") else length
+    out = []
+    for c in clips:
+        if c.get("last"):
+            end = max(0.0, edge)
+            start = max(oldest, end - float(c["last"]))
+            if end - start < 1:
+                raise pipeline.PipelineError("Nothing recent enough to clip yet; try again in a few seconds.")
+            c = {**c, "start": round(start, 3), "end": round(end, 3)}
+        out.append(c)
+    return out
+
+
 def cut_task(job_id: str) -> None:
     key = _job_key(job_id)
     r = store.get_redis()
@@ -147,8 +177,11 @@ def cut_task(job_id: str) -> None:
         src = store.get_json(f"source:{job['source_id']}")
         if not src:
             raise pipeline.PipelineError("This link expired; paste it again.")
+        resolved = resolve_last(job["clips"], src, job["quality"])
+        if resolved is not job["clips"]:
+            store.update_json(key, clips=resolved)
         clips = [pipeline.Clip(c["name"], c["start"], c["end"], c.get("combine_with_next", False))
-                 for c in job["clips"]]
+                 for c in resolved]
         groups = pipeline.group_clips(clips)
         outputs = []
         store.update_json(key, status="running", stage="Starting", progress=0.0)

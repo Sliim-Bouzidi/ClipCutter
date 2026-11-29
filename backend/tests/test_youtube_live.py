@@ -64,3 +64,20 @@ def test_download_older_than_window_explains(tmp_path, monkeypatch):
     monkeypatch.setattr(youtube_live, "window", lambda url: segs)
     with pytest.raises(youtube_live.LiveWindowError, match="live window"):
         youtube_live.download("u", "1080p60", T0 - 3600, 10, 20, str(tmp_path / "p.ts"), deadline=1e18)
+
+
+def test_resolve_last_from_the_live_edge(monkeypatch):
+    from clipper import store, tasks
+    monkeypatch.setattr(store, "now", lambda: 1000)
+    clips = [{"name": "Last 30 s", "last": 30, "start": None, "end": None}, {"name": "x", "start": 5, "end": 9}]
+    # Kick/Twitch live: looked up at 600 s, 100 s ago -> edge 700 s, minus the replay margin.
+    kick = {"is_live": True, "duration": 600, "probed_at": 900}
+    out = tasks.resolve_last(clips, kick, "1080p60")
+    assert (out[0]["start"], out[0]["end"]) == (660.0, 690.0) and out[1] == clips[1]
+    # A finished video: the last 30 s of it.
+    assert tasks.resolve_last(clips, {"duration": 100}, "1080p60")[0]["start"] == 70.0
+    # YouTube live: the playlist's own edge, never older than its window.
+    monkeypatch.setattr(youtube_live, "bounds", lambda url, q, s: (3590.0, 3610.0))
+    yt = {"youtube_live": True, "stream_start": 1, "url": "u", "is_live": True}
+    out = tasks.resolve_last(clips, yt, "1080p60")
+    assert (out[0]["start"], out[0]["end"]) == (3590.0, 3609.5)

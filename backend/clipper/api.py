@@ -57,8 +57,11 @@ class ProbeIn(BaseModel):
 
 class ClipIn(BaseModel):
     name: str = Field(default="", max_length=80)
-    start: str | float = Field()
-    end: str | float = Field()
+    start: str | float | None = None
+    end: str | float | None = None
+    # "The last N seconds": resolved by the worker from the live edge when the job runs, so the time
+    # spent typing or waiting in the queue can't make it miss (YouTube's live window is ~30-60 s).
+    last: float | None = Field(default=None, ge=5, le=600)
     combine_with_next: bool = False
 
     @field_validator("start", "end", mode="before")
@@ -212,6 +215,15 @@ def validate_clips(clips: list[ClipIn], duration: float | None) -> list[dict]:
     out, total = [], 0.0
     for i, c in enumerate(clips, 1):
         label = c.name.strip() or f"Clip {i}"
+        if c.last is not None:
+            if c.last > settings.max_clip_seconds:
+                raise HTTPException(400, f"{label}: clips can be at most {settings.max_clip_seconds} s.")
+            total += c.last
+            out.append({"name": label[:80], "last": float(c.last), "start": None, "end": None,
+                        "combine_with_next": c.combine_with_next and i < len(clips)})
+            continue
+        if c.start is None or c.end is None:
+            raise HTTPException(400, f"{label}: add a start and an end time.")
         try:
             start, end = parse_time(c.start), parse_time(c.end)
         except TimeError as exc:
@@ -250,7 +262,7 @@ async def create_job(body: JobIn, request: Request):
     earliest = store.earliest_start(src)
     if earliest is not None:
         for c in clips:
-            if c["start"] < earliest:
+            if c["start"] is not None and c["start"] < earliest:
                 raise HTTPException(400, f"{c['name']}: that part of the live stream is no longer reachable "
                                          f"on YouTube. Start at {format_time(earliest)} or later, or clip it "
                                          "once the stream ends.")

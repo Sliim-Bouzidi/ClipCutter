@@ -236,12 +236,6 @@ export default function Cutter() {
     flash(row.id, `${kind === "start" ? "Start" : "End"} set to ${formatTime(t)}`);
   }
 
-  function lastSeconds(row: ClipRow, secs: number) {
-    if (!videoLength) return;
-    const end = Math.max(0, Math.floor(videoLength) - 2);
-    update(row.id, { start: formatTime(Math.max(0, end - secs)), end: formatTime(end) });
-  }
-
   // Client-side validation mirrors the server's. `issueFor(r, true)` is what the user sees (only for fields
   // they have left, or everything after a Cut attempt); `issueFor(r, false)` decides whether Cut may go.
   function issueFor(r: ClipRow, gated: boolean): Issue {
@@ -289,26 +283,19 @@ export default function Cutter() {
     : pendingGroups.length === groups.length ? "Cut"
     : `Cut ${pendingGroups.length} new clip${pendingGroups.length > 1 ? "s" : ""}`;
   const allValid = rowBlocking.every((x) => x === null) && !totalTooLong;
+  // YouTube live: how many seconds back it reaches right now (null = no such limit).
+  const liveWindow = earliestStart !== null && videoLength ? videoLength - (earliestStart - 10) : null;
+  const quickOk = !!source && source.seekable && !submitting && !busyJob && (!needsCaptcha || !!token);
 
-  async function onCut() {
+  /** Sends one job and follows it; finished clips go into "Your clips". */
+  async function submitJob(clips: unknown[], sigs: string[]) {
     if (!source) return;
-    if (!allValid) {
-      setAttempted(true);
-      return;
-    }
-    if (pendingGroups.length === 0) return;
     setJobError(null);
     setSubmitting(true);
     setJob(null);
-    const sigs = pendingGroups.map((g) => groupSig(source, quality, g));
     try {
       const { job_id } = await api<{ job_id: string }>("/jobs", {
-        source_id: source.source_id,
-        quality,
-        turnstile_token: token,
-        clips: pendingGroups.flatMap((g) => g.map((r, j) => ({ name: r.name,
-          start: smartParseTime(r.start) ?? r.start, end: smartParseTime(r.end) ?? r.end,
-          combine_with_next: j < g.length - 1 }))),
+        source_id: source.source_id, quality, turnstile_token: token, clips,
       });
       setSubmitting(false);
       const final = await poll<JobState>(`/jobs/${job_id}`, setJob, 1000, 20 * 60_000);
@@ -329,6 +316,26 @@ export default function Cutter() {
         setTurnstileKey((k) => k + 1);
       }
     }
+  }
+
+  async function onCut() {
+    if (!source) return;
+    if (!allValid) {
+      setAttempted(true);
+      return;
+    }
+    if (pendingGroups.length === 0) return;
+    await submitJob(
+      pendingGroups.flatMap((g) => g.map((r, j) => ({ name: r.name,
+        start: smartParseTime(r.start) ?? r.start, end: smartParseTime(r.end) ?? r.end,
+        combine_with_next: j < g.length - 1 }))),
+      pendingGroups.map((g) => groupSig(source, quality, g)),
+    );
+  }
+
+  /** One click: "the last N seconds", resolved by the server from the live edge when the job runs. */
+  async function onQuickCut(seconds: number, label: string) {
+    await submitJob([{ name: `Last ${label}`, last: seconds }], []);
   }
 
   return (
@@ -415,6 +422,25 @@ export default function Cutter() {
               </span>
             )}
           </div>
+          {source.is_live && (
+            <div className="card cc-rise flex flex-wrap items-center gap-3">
+              <div className="mr-auto min-w-48">
+                <div className="text-sm font-semibold text-zinc-100">Clip what just happened</div>
+                <div className="text-xs text-zinc-500">One click: cuts straight away from the live edge.</div>
+              </div>
+              {([[30, "30 s"], [60, "1 min"], [120, "2 min"]] as const).map(([n, label]) => {
+                const tooLong = liveWindow !== null && n > liveWindow + 5;
+                return (
+                  <button key={n} type="button" className="btn-primary py-2" disabled={!quickOk || tooLong}
+                    onClick={() => onQuickCut(n, label)}
+                    title={tooLong ? `YouTube only lets us reach about ${Math.floor(liveWindow ?? 0)} s of this live stream` : undefined}>
+                    Last {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {rows.map((row, i) => (
             <div key={row.id} className="card cc-rise space-y-3">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_8rem_8rem_auto]">
@@ -440,9 +466,6 @@ export default function Cutter() {
                   title="Watch the whole clip (plus 8 s around it) and set the exact start and end">
                   ▶ Preview clip
                 </button>
-                {source.is_live && !!videoLength && (
-                  <button type="button" className="btn-chip" onClick={() => lastSeconds(row, 30)}>Last 30 s</button>
-                )}
                 {rowDone.has(row.id) && !row.flash && (
                   <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand-light"
                     title="This clip is already cut: see Your clips below. Change it to cut it again.">✓ Cut</span>
