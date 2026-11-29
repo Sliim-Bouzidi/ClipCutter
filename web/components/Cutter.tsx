@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type Source } from "@/lib/api";
 import { cleanTimeInput, formatBytes, formatTime, parseTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
+import QuickClipMenu from "./QuickClipMenu";
 import Turnstile from "./Turnstile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
@@ -279,7 +280,7 @@ export default function Cutter() {
   // Cut stays pressable so a press can reveal what's missing; it only goes ahead when nothing blocks.
   const canCut = !!source && source.seekable && !submitting && !busyJob && (!needsCaptcha || !!token)
     && pendingGroups.length > 0;
-  const cutLabel = pendingGroups.length === 0 ? "All clips are cut ✓"
+  const cutLabel = pendingGroups.length === 0 ? "All clips are cut"
     : pendingGroups.length === groups.length ? "Cut"
     : `Cut ${pendingGroups.length} new clip${pendingGroups.length > 1 ? "s" : ""}`;
   const allValid = rowBlocking.every((x) => x === null) && !totalTooLong;
@@ -375,7 +376,7 @@ export default function Cutter() {
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="pill">{SITE_LABEL[source.site]}</span>
-              {source.is_live ? <span className="pill bg-red-600/90 text-white">● LIVE</span>
+              {source.is_live ? <span className="pill inline-flex items-center gap-1.5 bg-red-600/90 text-white"><span className="size-1.5 rounded-full bg-white" aria-hidden />LIVE</span>
                 : <span className="pill">Not live</span>}
               {source.is_live && videoLength ? (
                 <span className="pill font-mono" title="Where the stream's replay is now. It keeps counting.">
@@ -422,25 +423,6 @@ export default function Cutter() {
               </span>
             )}
           </div>
-          {source.is_live && (
-            <div className="card cc-rise flex flex-wrap items-center gap-3">
-              <div className="mr-auto min-w-48">
-                <div className="text-sm font-semibold text-zinc-100">Clip what just happened</div>
-                <div className="text-xs text-zinc-500">One click: cuts straight away from the live edge.</div>
-              </div>
-              {([[30, "30 s"], [60, "1 min"], [120, "2 min"]] as const).map(([n, label]) => {
-                const tooLong = liveWindow !== null && n > liveWindow + 5;
-                return (
-                  <button key={n} type="button" className="btn-primary py-2" disabled={!quickOk || tooLong}
-                    onClick={() => onQuickCut(n, label)}
-                    title={tooLong ? `YouTube only lets us reach about ${Math.floor(liveWindow ?? 0)} s of this live stream` : undefined}>
-                    Last {label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
           {rows.map((row, i) => (
             <div key={row.id} className="card cc-rise space-y-3">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_8rem_8rem_auto]">
@@ -464,13 +446,16 @@ export default function Cutter() {
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <button type="button" className="btn-chip" onClick={() => requestPreview(row)}
                   title="Watch the whole clip (plus 8 s around it) and set the exact start and end">
-                  ▶ Preview clip
+                  Preview clip
                 </button>
+                {source.is_live && (
+                  <QuickClipMenu onPick={onQuickCut} disabled={!quickOk} maxSeconds={liveWindow} />
+                )}
                 {rowDone.has(row.id) && !row.flash && (
                   <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand-light"
-                    title="This clip is already cut: see Your clips below. Change it to cut it again.">✓ Cut</span>
+                    title="This clip is already cut: see Your clips below. Change it to cut it again.">Already cut</span>
                 )}
-                {row.flash && <span className="text-xs text-brand-light">✓ {row.flash}</span>}
+                {row.flash && <span className="text-xs text-brand-light">{row.flash}</span>}
                 {i < rows.length - 1 && (
                   <label className="ml-auto flex items-center gap-2 text-zinc-300">
                     <input type="checkbox" checked={row.combine} className="accent-brand"
@@ -708,7 +693,7 @@ function SaveAsButton({ url, file }: { url: string; file: string }) {
 
   return (
     <button type="button" className="btn-ghost" onClick={save} disabled={state === "saving"}>
-      {state === "saving" ? "Saving…" : state === "saved" ? "Saved ✓" : state === "error" ? "Save failed, retry" : "Save as…"}
+      {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? "Save failed, retry" : "Save as…"}
     </button>
   );
 }

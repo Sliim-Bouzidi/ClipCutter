@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -145,6 +146,28 @@ def parse_quality(label: str) -> tuple[int, int]:
     return min(h, settings.max_height), min(fps, settings.max_fps)
 
 
+def published_length(url: str, quality: str) -> float | None:
+    """Seconds of a live replay that actually exist right now (sum of its HLS playlist), or None.
+
+    Kick's and Twitch's replays of a stream that is still live are published behind the live player,
+    by a varying amount. Asking for seconds that don't exist yet makes the download wait for them.
+    """
+    cmd = base_args() + format_args(quality) + ["-g", "--", url]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=settings.probe_timeout_seconds,
+                              check=False)
+        first = next((ln for ln in proc.stdout.splitlines() if ln.startswith("http")), None)
+        if proc.returncode != 0 or not first:
+            return None
+        text = youtube_live.fetch(first).decode("utf-8", "replace")
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not text.startswith("#EXTM3U"):
+        return None
+    total = sum(float(x) for x in re.findall(r"#EXTINF:([0-9.]+)", text))
+    return total or None
+
+
 def format_args(quality: str) -> list[str]:
     h, fps = parse_quality(quality)
     # Prefer the requested size/fps, then H.264 (cheap to decode), never above the cap.
@@ -210,7 +233,7 @@ def probe(raw_url: str) -> SourceInfo:
             span = f"{int(back // 60)} min" if back >= 120 else f"{int(back)} seconds"
             src.notice = (f"This stream is still live. YouTube only lets us go back about {span} in it, so you "
                           f"can clip from {youtube_live._clock(live['window_start'])} onward"
-                          + (" (use Last 30 s to grab what just happened)" if back < 120 else "")
+                          + (" (use Clip last to grab what just happened)" if back < 120 else "")
                           + ". Anything older can be clipped once the stream ends.")
         except Exception:  # noqa: BLE001 - no usable window: say so instead of failing the lookup
             src.seekable = False

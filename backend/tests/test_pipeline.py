@@ -182,3 +182,13 @@ def test_last_n_clip_survives_the_window_sliding(source_video, tmp_path, monkeyp
     with pytest.raises(pipeline.PipelineError, match="older than"):
         pipeline.cut_group("u", "1080p60", None, [Clip("typed", 10.0, 20.0)], str(tmp_path), out,
                            time.monotonic() + 120, lambda f: None, "g1")
+
+
+
+def test_run_stops_a_stalled_download():
+    # Prints one progress line, then hangs: stopped after stall_after, not after the full timeout.
+    cmd = ["python", "-c", "import time; print('time=00:00:01.00', flush=True); time.sleep(30)"]
+    t = time.monotonic()
+    with pytest.raises(pipeline.PipelineError, match="stopped making progress"):
+        pipeline.run(cmd, 60, lambda s: None, stall_after=3)
+    assert time.monotonic() - t < 15
