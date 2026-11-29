@@ -40,7 +40,7 @@ def test_ytdlp_command_is_argument_list_with_safe_options():
     assert "--exec" not in cmd
 
 
-@pytest.mark.parametrize("bad", ["4320p60", "1080p999", "abc", "1080p60;rm", "--exec"])
+@pytest.mark.parametrize("bad", ["99999p60", "50p30", "1080p999", "abc", "1080p60;rm", "--exec", "960p", "p60"])
 def test_quality_allow_list(bad):
     with pytest.raises(ValueError):
         ytdlp.parse_quality(bad)
@@ -192,3 +192,10 @@ def test_run_stops_a_stalled_download():
     with pytest.raises(pipeline.PipelineError, match="stopped making progress"):
         pipeline.run(cmd, 60, lambda s: None, stall_after=3)
     assert time.monotonic() - t < 15
+
+
+
+@pytest.mark.parametrize("label,parsed", [("960p30", (960, 30)), ("428p30", (428, 30)), ("1080p60", (1080, 60)),
+                                          ("2160p60", (1080, 60))])
+def test_quality_accepts_real_video_heights(label, parsed):
+    assert ytdlp.parse_quality(label) == parsed
