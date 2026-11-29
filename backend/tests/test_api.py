@@ -130,3 +130,16 @@ def test_preview_whole_clip_range(client):
     assert too_long.status_code == 400
     only_start = client.post("/api/preview", json=base, headers=h)
     assert only_start.status_code == 200 and client.enqueued[-1][0][5] is None
+
+
+def test_youtube_live_rejects_starts_older_than_the_window(client):
+    # Looked up 60 s ago: window started at 3:00:00 then, so ~3:01:00 (+10 s margin) now.
+    store.put_json("source:" + "c" * 32, {"url": "https://www.youtube.com/watch?v=x", "duration": 14400,
+                                           "seekable": True, "is_live": True, "youtube_live": True,
+                                           "live_window_start": 10800, "stream_start": 1,
+                                           "probed_at": store.now() - 60}, 600, client.redis)
+    body = {"source_id": "c" * 32, "quality": "1080p60", "clips": [{"start": "2:59:00", "end": "2:59:30"}]}
+    r = client.post("/api/jobs", json=body, headers={"x-forwarded-for": "3.3.3.3"})
+    assert r.status_code == 400 and "last hour" in r.json()["detail"]
+    body["clips"] = [{"start": "3:30:00", "end": "3:30:30"}]
+    assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "3.3.3.4"}).status_code == 200

@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 
+from . import youtube_live
 from .config import settings
 from .urls import ParsedUrl, parse_url
 
@@ -106,6 +107,10 @@ class SourceInfo:
     uploader: str | None
     qualities: list[str] = field(default_factory=list)
     notice: str | None = None
+    # YouTube, still live: clipped from the HLS window (youtube_live.py), in the stream's own clock.
+    youtube_live: bool = False
+    stream_start: float | None = None  # epoch seconds
+    live_window_start: float | None = None  # earliest clip-able time at lookup (moves forward)
 
     def to_dict(self) -> dict:
         return self.__dict__.copy()
@@ -182,10 +187,21 @@ def probe(raw_url: str) -> SourceInfo:
     info = _run_json([], parsed.url, t)
     src = _info_to_source(parsed, info, info.get("webpage_url") or parsed.url)
     if parsed.site == "youtube" and src.is_live:
-        # yt-dlp cannot cut a time range out of a YouTube stream that is still live.
-        src.seekable = False
-        src.notice = ("YouTube doesn't allow seeking back in a stream that is still live. "
-                      "Come back when the stream has ended: the replay becomes a normal video.")
+        # yt-dlp cannot cut a range out of a live YouTube stream, but its HLS playlist keeps the last
+        # ~60 minutes with timestamps: youtube_live.py clips from that window.
+        try:
+            live = youtube_live.describe(info)
+            src.youtube_live = True
+            src.stream_start = live["stream_start"]
+            src.duration = round(live["position"], 1)
+            src.live_window_start = round(live["window_start"], 1)
+            src.notice = ("This stream is still live. YouTube keeps about the last hour of it, so you can "
+                          f"clip from {youtube_live._clock(live['window_start'])} onward (this moves forward "
+                          "as the stream goes on). Older parts can be clipped once the stream ends.")
+        except Exception:  # noqa: BLE001 - no usable window: say so instead of failing the lookup
+            src.seekable = False
+            src.notice = ("YouTube doesn't allow seeking back in this live stream. Come back when the "
+                          "stream has ended: the replay becomes a normal video.")
     if parsed.site == "kick" and src.is_live:
         src.notice = KICK_LIVE_NOTICE
     return src

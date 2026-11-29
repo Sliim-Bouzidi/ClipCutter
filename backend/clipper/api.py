@@ -14,7 +14,7 @@ from rq.registry import StartedJobRegistry
 
 from . import ratelimit, signing, store, tasks, turnstile, ytdlp
 from .config import settings
-from .timeparse import TimeError, parse_time
+from .timeparse import TimeError, format_time, parse_time
 from .urls import UrlError, parse_url
 
 app = FastAPI(title="Clip Cutter API", docs_url=None, redoc_url=None, openapi_url=None)
@@ -163,7 +163,11 @@ def create_preview(body: PreviewIn, request: Request) -> dict:
         at = parse_time(body.at)
     except TimeError as exc:
         raise HTTPException(400, str(exc)) from exc
-    duration = current_duration(src)
+    duration = store.current_duration(src)
+    earliest = store.earliest_start(src)
+    if earliest is not None and at < earliest:
+        raise HTTPException(400, f"YouTube only keeps about the last hour of a live stream: preview from "
+                                 f"{format_time(earliest)} or later.")
     if duration and at >= duration:
         raise HTTPException(400, "That time is past the end of the video.")
     until = None
@@ -200,14 +204,6 @@ def get_preview(preview_id: str) -> dict:
     if not data:
         raise HTTPException(404, "Not found")
     return data
-
-
-def current_duration(src: dict) -> float | None:
-    """Length of the source now. A live replay keeps growing after the lookup measured it."""
-    duration = src.get("duration")
-    if duration and src.get("is_live") and src.get("probed_at"):
-        return duration + max(0, store.now() - int(src["probed_at"]))
-    return duration
 
 
 def validate_clips(clips: list[ClipIn], duration: float | None) -> list[dict]:
@@ -250,7 +246,14 @@ async def create_job(body: JobIn, request: Request):
     if not src.get("seekable", True):
         raise HTTPException(400, src.get("notice") or "This source can't be clipped.")
     quality = _validate_quality(body.quality)
-    clips = validate_clips(body.clips, current_duration(src))
+    clips = validate_clips(body.clips, store.current_duration(src))
+    earliest = store.earliest_start(src)
+    if earliest is not None:
+        for c in clips:
+            if c["start"] < earliest:
+                raise HTTPException(400, f"{c['name']}: YouTube only keeps about the last hour of a live "
+                                         f"stream. Start at {format_time(earliest)} or later, or clip it "
+                                         "once the stream ends.")
 
     ip = client_ip(request)
     if not await turnstile.verify(body.turnstile_token, ip):

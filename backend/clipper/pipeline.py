@@ -19,7 +19,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
-from . import ytdlp
+from . import youtube_live, ytdlp
 from .config import settings
 
 FFMPEG_BIN = os.getenv("FFMPEG_BIN", "ffmpeg")
@@ -256,8 +256,28 @@ def download_section(url: str, quality: str, section: Section, work: str, stem: 
     return max(files, key=os.path.getsize)
 
 
+def download_part(url: str, quality: str, section: Section, work: str, stem: str, timeout: float,
+                  on_seconds: Callable[[float], None] | None = None, live: dict | None = None) -> tuple[str, float]:
+    """Download a section; returns (file, where the file starts in the source's clock).
+
+    Normally the file starts at section.start. A YouTube stream that is still live comes from its HLS
+    window in whole 5-second segments, so its file starts at the segment boundary at or before it.
+    """
+    if live and live.get("youtube_live") and live.get("stream_start"):
+        out = os.path.join(work, f"{stem}.mkv")
+        try:
+            start = youtube_live.download(url, quality, float(live["stream_start"]), section.start, section.end,
+                                          out, time.monotonic() + timeout, on_seconds)
+        except youtube_live.LiveWindowError as exc:
+            raise PipelineError(str(exc)) from exc
+        except OSError as exc:
+            raise PipelineError("Couldn't download the live stream from YouTube. Try again in a moment.") from exc
+        return out, start
+    return download_section(url, quality, section, work, stem, timeout, on_seconds), section.start
+
+
 def cut_group(url: str, quality: str, duration: float | None, group: list[Clip], work: str,
-              out_path: str, deadline: float, progress: ProgressFn, stem: str) -> dict:
+              out_path: str, deadline: float, progress: ProgressFn, stem: str, live: dict | None = None) -> dict:
     """Download each clip's padded section, then encode them into one MP4."""
     total = sum(c.length for c in group)
     sections = [plan_section(c.start, c.end, duration) for c in group]
@@ -278,11 +298,15 @@ def cut_group(url: str, quality: str, duration: float | None, group: list[Clip],
         def on_dl(t: float, base=done_dl, span=span) -> None:
             progress(0.5 * min(1.0, (base + min(t, span)) / dl_total))
 
-        part = download_section(url, quality, sec, work, f"{stem}_p{i}", remaining(), on_dl)
+        part, part_start = download_part(url, quality, sec, work, f"{stem}_p{i}", remaining(), on_dl, live)
+        offset = round(group[i].start - part_start, 3)
+        if offset < 0:
+            raise PipelineError("The start is older than what this live stream still keeps. "
+                                "It can be clipped once the stream ends.")
         done_dl += span
         info = media_summary(part)
         summaries.append(info)
-        parts.append((part, sec.offset, sec.length, info["has_audio"]))
+        parts.append((part, offset, sec.length, info["has_audio"]))
     progress(0.5)
 
     def on_enc(t: float) -> None:

@@ -38,10 +38,11 @@ def _stream_thumbnail(source_id: str, data: dict) -> str | None:
     os.makedirs(work, exist_ok=True)
     try:
         sec = pipeline.Section(start=at, end=at + 2, offset=0.5, length=0.5)
-        part = pipeline.download_section(data["url"], quality, sec, work, "th", THUMB_TIMEOUT)
+        part, part_start = pipeline.download_part(data["url"], quality, sec, work, "th", THUMB_TIMEOUT, live=data)
         out_dir = os.path.join(settings.output_dir, source_id)
         os.makedirs(out_dir, exist_ok=True)
-        pipeline.run(pipeline.preview_args(part, sec.offset, os.path.join(out_dir, "thumb.jpg")), 30)
+        pipeline.run(pipeline.preview_args(part, max(0.0, sec.start + sec.offset - part_start),
+                                           os.path.join(out_dir, "thumb.jpg")), 30)
         return signing.sign(source_id, "thumb.jpg")
     except Exception:  # noqa: BLE001 - a missing thumbnail must never fail the lookup
         log.warning("stream thumbnail failed for %s", data.get("url"), exc_info=True)
@@ -95,16 +96,16 @@ def preview_task(preview_id: str, source_id: str, at: float, quality: str, until
         if not src:
             raise pipeline.PipelineError("This link expired; paste it again.")
         end = until if until and until > at else at
-        sec = pipeline.plan_section(at, end, src.get("duration"), pad=PREVIEW_PAD)
+        sec = pipeline.plan_section(at, end, store.current_duration(src), pad=PREVIEW_PAD)
         span = sec.end - sec.start
-        part = pipeline.download_section(src["url"], quality, sec, work, "pv", 120 + span * 2)
+        part, part_start = pipeline.download_part(src["url"], quality, sec, work, "pv", 120 + span * 2, live=src)
         out_dir = os.path.join(settings.output_dir, preview_id)
         os.makedirs(out_dir, exist_ok=True)
         pipeline.run(pipeline.proxy_args(part, os.path.join(out_dir, "preview.mp4")), 60 + span * 2)
-        pipeline.run(pipeline.preview_args(part, sec.offset, os.path.join(out_dir, "poster.jpg")), 30)
+        pipeline.run(pipeline.preview_args(part, max(0.0, at - part_start), os.path.join(out_dir, "poster.jpg")), 30)
         span = pipeline.media_summary(os.path.join(out_dir, "preview.mp4"))["duration"]
         store.put_json(key, {
-            "status": "done", "at": at, "until": until, "base": sec.start, "span": round(span, 3),
+            "status": "done", "at": at, "until": until, "base": part_start, "span": round(span, 3),
             "url": signing.sign(preview_id, "preview.mp4"),
             "poster": signing.sign(preview_id, "poster.jpg"),
         }, 900)
@@ -166,8 +167,8 @@ def cut_task(job_id: str) -> None:
             name = pipeline.safe_filename(group[0].name if len(group) == 1 else
                                           "_".join(c.name for c in group), f"clip_{gi + 1}")
             fname = f"{gi + 1:02d}_{name}.mp4"
-            summary = pipeline.cut_group(src["url"], job["quality"], src.get("duration"), group, work,
-                                         os.path.join(out_dir, fname), deadline, progress, f"g{gi}")
+            summary = pipeline.cut_group(src["url"], job["quality"], store.current_duration(src), group, work,
+                                         os.path.join(out_dir, fname), deadline, progress, f"g{gi}", live=src)
             outputs.append({
                 "name": label, "file": fname,
                 "url": signing.sign(job_id, fname),

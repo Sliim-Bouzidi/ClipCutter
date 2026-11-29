@@ -16,6 +16,8 @@ Free, open-source clip cutter for **Kick, Twitch and YouTube**, including stream
 Paste a link, pick the seconds, get an exact MP4 (H.264 + AAC, up to 1080p60) that opens in CapCut, Premiere
 and other editors. Use the hosted site or run your own copy with Docker.
 
+**▶ Use it now: [clipcutter.swedencentral.cloudapp.azure.com](https://clipcutter.swedencentral.cloudapp.azure.com)**
+
 <table>
   <tr>
     <td width="74%"><img src="docs/images/landing-desktop.jpg" alt="Clip Cutter on desktop"></td>
