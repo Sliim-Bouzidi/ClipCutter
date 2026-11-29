@@ -8,7 +8,7 @@ import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';
 import { FullscreenButton } from '@/components/videojs/ui/fullscreen-button';
 import { PlayButton } from '@/components/videojs/ui/play-button';
 import { TimeSlider } from '@/components/videojs/ui/time-slider';
-import { VolumePopover } from '@/components/videojs/ui/volume-popover';
+import { VolumeInline } from '@/components/videojs/ui/volume-inline';
 import { cn } from '@/lib/resolve-class-name';
 
 import { VideoSettingsMenu } from '../menus/settings-menu';
@@ -80,7 +80,7 @@ export function NeutralVideoControls({ renderThumbnail }: NeutralVideoControlsPr
             <ButtonTooltip side="top">
               <PlayButton className={'media-max-5xs:hidden!'} />
             </ButtonTooltip>
-            <VolumePopover className={'media-max-5xs:hidden'} showTooltip side="right" orientation="horizontal" />
+            <VolumeInline className={'media-max-5xs:hidden'} />
             <Time.Group
               className={cn(
                 'flex items-center rtl:flex-row-reverse gap-1',
