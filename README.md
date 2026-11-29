@@ -1,8 +1,31 @@
+<p align="center">
+  <img src="docs/images/banner.jpg" alt="Clip Cutter: cut the play, not the whole stream" width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-1fe65a?style=flat-square"></a>
+  <img alt="Docker Compose" src="https://img.shields.io/badge/run%20with-docker%20compose-2496ED?style=flat-square&logo=docker&logoColor=white">
+  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=next.js">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Python-009688?style=flat-square&logo=fastapi&logoColor=white">
+  <img alt="Kick, Twitch, YouTube" src="https://img.shields.io/badge/sources-Kick%20%C2%B7%20Twitch%20%C2%B7%20YouTube-53FC18?style=flat-square">
+</p>
+
 # Clip Cutter
 
 Free, open-source clip cutter for **Kick, Twitch and YouTube**, including streams that are **still live**.
 Paste a link, pick the seconds, get an exact MP4 (H.264 + AAC, up to 1080p60) that opens in CapCut, Premiere
 and other editors. Use the hosted site or run your own copy with Docker.
+
+<table>
+  <tr>
+    <td width="74%"><img src="docs/images/landing-desktop.jpg" alt="Clip Cutter on desktop"></td>
+    <td width="26%"><img src="docs/images/landing-phone.jpg" alt="Clip Cutter on a phone"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Desktop</sub></td>
+    <td align="center"><sub>Phone</sub></td>
+  </tr>
+</table>
 
 ## Run it locally (3 commands)
 
@@ -17,16 +40,34 @@ docker compose up --build
 Open http://localhost:3000. To generate a `SECRET_KEY`:
 `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
+## How it works
+
 Only the needed seconds are downloaded (`yt-dlp --download-sections`), then re-encoded frame-accurately with
 ffmpeg. The whole stream is never downloaded.
 
-```
-browser ──► web (Next.js) ──/api/*──► api (FastAPI) ──► redis (queue, job state, rate limits)
-                                                         ▲
-                       worker ×N  (yt-dlp + ffmpeg) ─────┤  "cut" queue: downloads + encodes
-                       worker-fast ×N ───────────────────┤  "probe" queue: link lookups + preview frames
-                       cleanup  (deletes files after FILE_TTL_SECONDS)
-                       media volume ◄── signed, expiring download URLs served by the api
+### Architecture
+
+```mermaid
+flowchart LR
+    U(["👤 Browser"]) -->|"HTTPS"| C["Caddy<br/><sub>prod only: TLS</sub>"]
+    C -->|"/*"| W["web<br/><sub>Next.js UI</sub>"]
+    C -->|"/api/*"| A["api<br/><sub>FastAPI: validate,<br/>limit, enqueue</sub>"]
+    W -.->|"/api/* (local dev proxy)"| A
+    A <-->|"jobs, state,<br/>rate limits"| R[("Redis")]
+    R -->|"cut queue"| WC["worker × N<br/><sub>yt-dlp + ffmpeg</sub>"]
+    R -->|"probe queue"| WF["worker-fast × N<br/><sub>link info, previews</sub>"]
+    WC -->|"writes MP4"| V[("media volume")]
+    WF -->|"previews,<br/>thumbnails"| V
+    A -->|"signed, expiring<br/>download links"| V
+    CL["cleanup"] -->|"deletes after 1 h"| V
+    WC & WF -->|"only the needed seconds"| S{{"Kick · Twitch · YouTube"}}
+
+    classDef app fill:#0d1f14,stroke:#1fe65a,color:#e7e9ee
+    classDef store fill:#111827,stroke:#6b7280,color:#e7e9ee
+    classDef ext fill:#1a1325,stroke:#9146ff,color:#e7e9ee
+    class W,A,WC,WF,CL,C app
+    class R,V store
+    class S ext
 ```
 
 | Service | What it does |
@@ -59,6 +100,20 @@ browser ──► web (Next.js) ──/api/*──► api (FastAPI) ──► re
 
 ### Live streams
 
+```mermaid
+flowchart TD
+    L["Pasted link"] --> K{"Which site?"}
+    K -->|"Kick channel"| K1["List the channel's videos"]
+    K1 --> K2{"An entry with<br/>is_live: true?"}
+    K2 -->|"yes"| K3["✅ Clip its seekable live replay<br/><sub>clock ~7 s behind the player: use Check start</sub>"]
+    K2 -->|"no"| K4["❌ Not live: paste a VOD link"]
+    K -->|"Twitch channel"| T1{"In-progress archive VOD?<br/><sub>needs 'store past broadcasts'</sub>"}
+    T1 -->|"yes"| T2["✅ Clip the archive"]
+    T1 -->|"no"| T3["❌ Explain: no replay yet"]
+    K -->|"YouTube live"| Y1["❌ Explain: can't seek a live YouTube stream;<br/>clip the replay once it ends"]
+    K -->|"Any VOD / replay"| V1["✅ Clip normally"]
+```
+
 | Site | How live clipping works |
 |---|---|
 | Kick | `yt-dlp --flat-playlist -J https://kick.com/<channel>/videos`: the entry with `is_live: true` is a seekable replay at `/videos/<id>`. Its clock usually runs about 7 s behind the live player, hence the preview and shift buttons. Paste either the channel URL or the replay URL. |
@@ -67,16 +122,7 @@ browser ──► web (Next.js) ──/api/*──► api (FastAPI) ──► re
 
 ## Quick start (local)
 
-Requirements: Docker with Compose v2.
-
-```bash
-cp .env.example .env
-# set SECRET_KEY to a long random value:
-python -c "import secrets; print(secrets.token_urlsafe(48))"
-docker compose up --build
-```
-
-Open http://localhost:3000.
+See [Run it locally](#run-it-locally-3-commands) at the top.
 
 > Port 3000 is for local use only. The Next.js proxy trusts the `X-Forwarded-For` header, so don't expose it
 > directly to the internet. Use the production setup below, where Caddy sets the client IP.
@@ -168,7 +214,52 @@ in `backend/Dockerfile`.
 
 ## How a cut works
 
-For each clip `[start, end]`:
+### Life of a clip
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as You
+    participant W as web
+    participant A as api
+    participant Q as Redis queues
+    participant F as worker-fast
+    participant C as worker
+    participant S as Kick / Twitch / YouTube
+
+    U->>W: paste a link
+    W->>A: POST /api/probe
+    A->>Q: enqueue lookup (probe queue)
+    Q->>F: run
+    F->>S: yt-dlp -J (title, length, qualities, live?)
+    F-->>W: video card (+ a stream frame if there is no thumbnail)
+    U->>W: type rough start / end, press "Check start"
+    W->>A: POST /api/preview
+    Q->>F: download the 16 s around it, same quality as the cut
+    F-->>U: playable preview → "Set start here"
+    U->>W: press Cut
+    W->>A: POST /api/jobs (limits, rate limit, captcha checked)
+    A->>Q: enqueue cut (cut queue)
+    Q->>C: run
+    C->>S: yt-dlp --download-sections (padded window only)
+    C->>C: ffmpeg exact re-encode (and concat for combined plays)
+    C-->>U: progress, then a signed 1-hour download link
+```
+
+### The padded window
+
+Each clip `[start, end]` is downloaded with 8 s of padding on both sides, then cut exactly. The padding
+absorbs keyframe and segment boundaries, so the first frame of the MP4 is exactly `start`.
+
+```mermaid
+flowchart LR
+    subgraph D["downloaded by yt-dlp --download-sections"]
+        direction LR
+        P1["8 s padding"] --- K["✂️ your clip<br/>start → end"] --- P2["8 s padding"]
+    end
+    D --> E["ffmpeg -ss offset -t length<br/>libx264 CRF 18 · AAC 192k · faststart"] --> O(["exact MP4"])
+    style K fill:#0d1f14,stroke:#1fe65a,color:#e7e9ee
+```
 
 1. `yt-dlp -f <fmt> --download-sections "*{start-8}-{end+8}"` downloads only that padded window.
 2. `ffmpeg -ss <offset> -i part -t <len> -c:v libx264 -crf 18 -preset veryfast -pix_fmt yuv420p -c:a aac -b:a 192k -ar 48000 -movflags +faststart`
