@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 
 from .config import settings
@@ -21,13 +23,34 @@ class SourceError(RuntimeError):
     """User-facing problem with a source (offline, private, not seekable…)."""
 
 
+def cookies_copy() -> str | None:
+    """A private, writable copy of the configured cookies file, or None.
+
+    yt-dlp writes the cookie jar back when it finishes, and the real file is mounted read-only
+    (./secrets:/secrets:ro). Netscape cookie files are scoped by domain, so YouTube cookies are only
+    ever sent to YouTube. The copy is refreshed whenever the original changes.
+    """
+    src = settings.ytdlp_cookies_file
+    if not src or not os.path.isfile(src):
+        return None
+    dst = os.path.join(tempfile.gettempdir(), f"clipcutter-cookies-{os.getpid()}.txt")
+    try:
+        if not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst):
+            shutil.copyfile(src, dst)
+            os.chmod(dst, 0o600)
+    except OSError:
+        return None
+    return dst
+
+
 def base_args() -> list[str]:
     args = [YTDLP_BIN, "--ignore-config", "--no-warnings", "--no-playlist", "--no-cache-dir",
             "--socket-timeout", "20", "--retries", "3", "--fragment-retries", "5"]
     if settings.ytdlp_proxy:
         args += ["--proxy", settings.ytdlp_proxy]
-    if settings.ytdlp_cookies_file and os.path.isfile(settings.ytdlp_cookies_file):
-        args += ["--cookies", settings.ytdlp_cookies_file]
+    cookies = cookies_copy()
+    if cookies:
+        args += ["--cookies", cookies]
     if settings.ytdlp_extra_sleep:
         args += ["--sleep-requests", str(settings.ytdlp_extra_sleep)]
     return args
