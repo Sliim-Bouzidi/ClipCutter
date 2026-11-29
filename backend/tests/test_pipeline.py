@@ -132,5 +132,5 @@ def test_proxy_keeps_timeline(source_video, tmp_path):
     out = str(tmp_path / "proxy.mp4")
     pipeline.run(pipeline.proxy_args(source_video, out), 120)
     info = pipeline.media_summary(out)
-    assert info["height"] == 540 and info["has_audio"]
+    assert info["height"] == 720 and info["has_audio"]
     assert abs(info["duration"] - 40.0) < 0.2

@@ -79,6 +79,16 @@ def test_hourly_rate_limit(client, monkeypatch):
     assert "Rate limit" in r.json()["detail"] and "Retry-After" in r.headers
 
 
+def test_download_name_drops_internal_prefix(client, tmp_path, monkeypatch):
+    from clipper import signing
+    monkeypatch.setattr(api.settings.__class__, "output_dir", property(lambda self: str(tmp_path)))
+    (tmp_path / ("c" * 32)).mkdir()
+    (tmp_path / ("c" * 32) / "01_Baron steal.mp4").write_bytes(b"x")
+    r = client.get(signing.sign("c" * 32, "01_Baron steal.mp4") + "&dl=1")
+    assert r.status_code == 200
+    assert "Baron%20steal.mp4" in r.headers["content-disposition"] and "01_" not in r.headers["content-disposition"]
+
+
 def test_signed_file_urls(client, tmp_path, monkeypatch):
     from clipper import signing
     url = signing.sign("b" * 32, "01_x.mp4")
