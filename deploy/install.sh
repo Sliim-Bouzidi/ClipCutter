@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# One-command install of Clip Cutter on a fresh Ubuntu server (tested target: Oracle Cloud Always Free,
+# Ubuntu 22.04/24.04, ARM or x86). Run as a user with sudo:
+#
+#   curl -fsSL https://raw.githubusercontent.com/Sliim-Bouzidi/ClipCutter/main/deploy/install.sh | bash -s -- you@example.com [your-domain]
+#
+# Without a domain it uses <your-ip>.sslip.io, which points at your server and gets a real HTTPS certificate.
+# Re-running it updates the code and restarts (your .env is kept).
+set -euo pipefail
+
+EMAIL="${1:-}"
+DOMAIN="${2:-}"
+REPO="https://github.com/Sliim-Bouzidi/ClipCutter.git"
+DIR="/opt/clipcutter"
+
+if [ -z "$EMAIL" ]; then
+  echo "Usage: install.sh <your-email> [your-domain]   (the email is for HTTPS certificates and the takedown contact)"
+  exit 1
+fi
+
+echo "==> Installing Docker (if missing)"
+if ! command -v docker >/dev/null 2>&1; then
+  curl -fsSL https://get.docker.com | sudo sh
+fi
+sudo systemctl enable --now docker >/dev/null 2>&1 || true
+command -v git >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq git; }
+
+echo "==> Opening ports 80 and 443 in the server firewall"
+# Oracle's Ubuntu images ship iptables rules that reject everything except SSH.
+if command -v iptables >/dev/null 2>&1; then
+  for rule in "-p tcp --dport 80" "-p tcp --dport 443" "-p udp --dport 443"; do
+    # shellcheck disable=SC2086
+    sudo iptables -C INPUT $rule -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 1 $rule -j ACCEPT
+  done
+  if command -v netfilter-persistent >/dev/null 2>&1; then sudo netfilter-persistent save >/dev/null 2>&1 || true; fi
+fi
+if command -v ufw >/dev/null 2>&1 && sudo ufw status | grep -q "Status: active"; then
+  sudo ufw allow 80/tcp >/dev/null; sudo ufw allow 443 >/dev/null
+fi
+
+echo "==> Getting the code into $DIR"
+if [ -d "$DIR/.git" ]; then
+  sudo git -C "$DIR" pull --ff-only
+else
+  sudo git clone --depth 1 "$REPO" "$DIR"
+fi
+sudo chown -R "$(id -u):$(id -g)" "$DIR"
+cd "$DIR"
+
+if [ -z "$DOMAIN" ]; then
+  IP="$(curl -fsS https://api.ipify.org || curl -fsS https://ifconfig.me)"
+  DOMAIN="$(echo "$IP" | tr . -).sslip.io"
+fi
+
+if [ ! -f .env ]; then
+  echo "==> Writing .env (new random SECRET_KEY)"
+  cp .env.example .env
+  SECRET="$(head -c 48 /dev/urandom | base64 | tr -d '/+=\n' | head -c 64)"
+  sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$SECRET|" .env
+fi
+sed -i "s|^DOMAIN=.*|DOMAIN=$DOMAIN|; s|^ACME_EMAIL=.*|ACME_EMAIL=$EMAIL|; s|^CONTACT_EMAIL=.*|CONTACT_EMAIL=$EMAIL|" .env
+
+echo "==> Building and starting (first build takes 5-10 minutes)"
+sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+echo
+echo "Clip Cutter is starting at:  https://$DOMAIN"
+echo "(The HTTPS certificate is issued on the first visit; give it a minute.)"
+echo "Logs:    cd $DIR && sudo docker compose logs -f"
+echo "Update:  run this same command again."
