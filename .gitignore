@@ -13,3 +13,10 @@ web/out/
 
 # Not part of this project (reel editor work)
 reel_assets/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example

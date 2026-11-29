@@ -1,0 +1,71 @@
+# Checks the code without shipping anything. Runs on every pull request, and as the first stage of
+# cd.yml on every push to main, so nothing reaches the server without passing all of this.
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the check of its previous push. Called from cd.yml, run_id makes
+# the group unique, so cd.yml decides what gets cancelled there.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# Third-party actions are pinned to a commit (the comment gives the version): a tag can be moved to
+# malicious code, a commit cannot. Dependabot (.github/dependabot.yml) proposes the updates.
+jobs:
+  backend:
+    name: Backend tests (with ffmpeg)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: ffmpeg (the pipeline tests encode real 1080p60 video)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: Tests
+        working-directory: backend
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q -r requirements-dev.txt
+          .venv/bin/python -m pytest -q
+
+  web:
+    name: Web build (types + Next.js)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+  config:
+    name: Compose, scripts and Terraform
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compose files are valid
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
+      - name: Shell scripts (syntax + shellcheck errors)
+        run: |
+          for f in deploy/*.sh backend/docker-entrypoint.sh; do bash -n "$f"; done
+          shellcheck -S error deploy/*.sh backend/docker-entrypoint.sh
+      - name: Terraform (format + validate)
+        run: |
+          tf() { docker run --rm -v "$PWD/infra/terraform/azure:/tf" -w /tf hashicorp/terraform:1.16.2 "$@"; }
+          tf fmt -check -recursive
+          tf init -backend=false -input=false
+          tf validate

@@ -1,0 +1,17 @@
+#cloud-config
+# Runs once, on the VM's first boot. Watch it: ssh in, then `tail -f /var/log/clipcutter-install.log`.
+package_update: true
+packages: [git, curl]
+write_files:
+  - path: /usr/local/bin/clipcutter-first-boot
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      mkdir -p /opt/clipcutter
+      chown ${user}:${user} /opt/clipcutter
+      curl -fsSL https://raw.githubusercontent.com/Sliim-Bouzidi/ClipCutter/main/deploy/install.sh -o /tmp/clipcutter-install.sh
+      chmod 755 /tmp/clipcutter-install.sh
+      sudo -u ${user} -H /tmp/clipcutter-install.sh "${email}" "${domain}"
+runcmd:
+  - /usr/local/bin/clipcutter-first-boot > /var/log/clipcutter-install.log 2>&1

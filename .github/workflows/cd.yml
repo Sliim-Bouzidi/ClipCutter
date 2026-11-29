@@ -1,0 +1,140 @@
+# Ships main to the server: run CI, then build, scan and publish the images, then deploy.
+# Nothing reaches the server unless all of it passed. Setup and secrets: README, "Continuous deployment".
+name: CD
+
+on:
+  push:
+    branches: [main]
+    # These change nothing on the server, so they do not trigger a deployment.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "assets/**"
+      - "infra/terraform/**"
+  # A "Run workflow" button on the Actions tab, to deploy main without a new commit.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    # A newer push to main cancels this, so only the latest commit gets built and deployed.
+    concurrency:
+      group: cd-ci
+      cancel-in-progress: true
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    name: Image ${{ matrix.image }}
+    needs: ci
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: cd-images-${{ matrix.image }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      packages: write # publish to ghcr.io
+    strategy:
+      matrix:
+        image: [backend, web]
+    env:
+      # Tagged by commit: every image says exactly which code is inside. Same names as docker-compose.yml
+      # with IMAGE_PREFIX=ghcr.io/sliim-bouzidi/clipcutter.
+      IMAGE: ghcr.io/sliim-bouzidi/clipcutter-${{ matrix.image }}
+      DOCKER_BUILD_SUMMARY: false
+      DOCKER_BUILD_RECORD_UPLOAD: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # GITHUB_TOKEN: a password GitHub creates for this run and cancels when it ends.
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./${{ matrix.image }}
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          # Links the package to this repository on ghcr.io (so the deploy's token may pull it).
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          load: true
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.1
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+      - name: Publish the image
+        run: |
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:latest"
+          docker push "$IMAGE:latest"
+
+  deploy:
+    needs: images
+    # Off until the DEPLOY_HOST variable exists (README, "Continuous deployment"). Delete it to pause deployments.
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-24.04
+    environment: production
+    # One deployment at a time. A newer one waits for the running one instead of cutting it off.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read # lets the server pull the images during this run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up SSH to the server
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER || 'azureuser' }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # The server's own public key: refuses to connect to anything pretending to be it.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ServerAliveInterval 30
+          EOF
+      - name: Copy this release's files to the server
+        run: |
+          ssh server 'mkdir -p /opt/clipcutter/deploy'
+          scp docker-compose.yml docker-compose.prod.yml Caddyfile server:/opt/clipcutter/
+          scp deploy/deploy.sh server:/opt/clipcutter/deploy/
+      - name: Write the production settings (only if the ENV_PROD secret is set)
+        env:
+          ENV_PROD: ${{ secrets.ENV_PROD }}
+        # Without ENV_PROD, the .env already on the server (written by deploy/install.sh) stays as it is.
+        run: |
+          if [ -n "$ENV_PROD" ]; then
+            printf '%s\n' "$ENV_PROD" | tr -d '\r' | ssh server 'umask 077; cat > /opt/clipcutter/.env'
+          fi
+      - name: Deploy (pull, start, health check, rollback on failure)
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        # Sent through stdin so the token never shows in a command line or a log.
+        run: |
+          # shellcheck disable=SC2029 # the commit and user are meant to expand here, on the runner
+          printf '%s' "$GHCR_TOKEN" | ssh server "bash /opt/clipcutter/deploy/deploy.sh $GITHUB_SHA $GITHUB_ACTOR"
+      # The runner is thrown away after the job, but remove the key anyway.
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
