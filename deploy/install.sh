@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command install of Clip Cutter on a fresh Ubuntu server (tested target: Oracle Cloud Always Free,
+# One-command install of Clip Cutter on a fresh Ubuntu server (made for Oracle Cloud Always Free,
 # Ubuntu 22.04/24.04, ARM or x86). Run as a user with sudo:
 #
 #   curl -fsSL https://raw.githubusercontent.com/Sliim-Bouzidi/ClipCutter/main/deploy/install.sh | bash -s -- you@example.com [your-domain]
