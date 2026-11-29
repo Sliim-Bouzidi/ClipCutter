@@ -9,14 +9,15 @@ variable "email" {
 }
 
 variable "ssh_public_key" {
-  description = "Public SSH key allowed to log in (contents of ~/.ssh/id_ed25519.pub)."
+  description = "Public SSH key allowed to log in. Empty: deploy_key.pub in this folder (its private half stays on the owner's PC and in the DEPLOY_SSH_KEY GitHub secret)."
   type        = string
+  default     = ""
 }
 
 variable "location" {
-  description = "Azure region. Azure for Students may only allow some regions: try italynorth, francecentral, westeurope."
+  description = "Azure region. Azure for Students only allows a few per subscription (this one: francecentral, swedencentral)."
   type        = string
-  default     = "italynorth"
+  default     = "francecentral"
 }
 
 variable "vm_size" {

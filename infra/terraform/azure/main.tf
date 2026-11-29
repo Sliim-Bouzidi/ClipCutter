@@ -87,7 +87,8 @@ resource "azurerm_network_interface_security_group_association" "nic_nsg" {
 }
 
 locals {
-  domain = var.domain != "" ? var.domain : "${replace(azurerm_public_ip.ip.ip_address, ".", "-")}.sslip.io"
+  ssh_public_key = var.ssh_public_key != "" ? var.ssh_public_key : trimspace(file("${path.module}/deploy_key.pub"))
+  domain         = var.domain != "" ? var.domain : "${replace(azurerm_public_ip.ip.ip_address, ".", "-")}.sslip.io"
 }
 
 resource "azurerm_linux_virtual_machine" "vm" {
@@ -101,7 +102,7 @@ resource "azurerm_linux_virtual_machine" "vm" {
   disable_password_authentication = true
   admin_ssh_key {
     username   = var.admin_username
-    public_key = var.ssh_public_key
+    public_key = local.ssh_public_key
   }
 
   os_disk {
