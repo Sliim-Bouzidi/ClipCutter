@@ -45,7 +45,10 @@ for region in $REGIONS; do
       echo "Done: $size in $region. The site installs itself in the next 10-15 minutes."
       exit 0
     fi
-    echo "   $size: failed: $(grep -o 'SkuNotAvailable\|OperationNotAllowed\|QuotaExceeded\|AllocationFailed\|ZonalAllocationFailed\|RequestDisallowedByAzure' "/tmp/tf-$region-$size.log" | head -1)"
+    reason="$(grep -o 'SkuNotAvailable\|OperationNotAllowed\|QuotaExceeded\|AllocationFailed\|ZonalAllocationFailed\|RequestDisallowedByAzure' "/tmp/tf-$region-$size.log" | head -1)"
+    # Unknown error: show Terraform's own first error line instead.
+    [ -n "$reason" ] || reason="$(grep -m1 'Error:' "/tmp/tf-$region-$size.log" | sed 's/^[^E]*//')"
+    echo "   $size: failed: $reason"
   done
 done
 
