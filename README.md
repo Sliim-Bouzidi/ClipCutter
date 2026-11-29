@@ -85,7 +85,7 @@ flowchart LR
 - Paste a URL → title, thumbnail, duration, live/not-live badge and the available qualities.
 - Several clip rows (name, start, end), with **Combine with next** to merge plays into one file (ffmpeg concat filter).
 - Quality picker up to 1080p60.
-- **Check start / Check end**: plays the 16 s around that moment (same quality as the cut, so what you
+- **Preview clip**: plays the whole clip with 8 s extra on each side (same quality as the cut, so what you
   see is what gets cut). Play or drag to the exact frame, press **Set start here** / **Set end here**.
   Useful for live replays, whose clock runs a few seconds behind the live player. Renditions of one
   stream are not time-aligned (Kick's 480p ran ~2 s off its 1080p60), which is why previews never use a
@@ -105,7 +105,7 @@ flowchart TD
     L["Pasted link"] --> K{"Which site?"}
     K -->|"Kick channel"| K1["List the channel's videos"]
     K1 --> K2{"An entry with<br/>is_live: true?"}
-    K2 -->|"yes"| K3["✅ Clip its seekable live replay<br/><sub>clock ~7 s behind the player: use Check start</sub>"]
+    K2 -->|"yes"| K3["✅ Clip its seekable live replay<br/><sub>clock ~7 s behind the player: use Preview clip</sub>"]
     K2 -->|"no"| K4["❌ Not live: paste a VOD link"]
     K -->|"Twitch channel"| T1{"In-progress archive VOD?<br/><sub>needs 'store past broadcasts'</sub>"}
     T1 -->|"yes"| T2["✅ Clip the archive"]
