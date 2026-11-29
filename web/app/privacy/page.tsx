@@ -11,6 +11,10 @@ export default function Privacy() {
         <li><strong>No accounts.</strong> No sign-up, no tracking cookies, no analytics, no ads.</li>
         <li><strong>Files are deleted after about 1 hour.</strong> Clips and preview images are removed automatically.</li>
         <li>
+          <strong>Your clip list stays in your browser.</strong> Finished clips are remembered in this browser&apos;s
+          local storage (not on our server) so a reload doesn&apos;t lose them, until their links expire.
+        </li>
+        <li>
           <strong>Job data expires.</strong> The link you pasted, your clip times and job progress are kept only as
           temporary job state that expires on its own (about 1 hour).
         </li>
