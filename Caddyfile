@@ -2,7 +2,12 @@
 	email {$ACME_EMAIL}
 }
 
-{$DOMAIN} {
+# DOMAIN is the site's one address; REDIRECT_FROM (optional, comma-separated) lists other names that
+# send visitors there, e.g. www and the old Azure name. Caddy gets a certificate for every one of them.
+{$DOMAIN} {$REDIRECT_FROM} {
+	@alias not host {$DOMAIN}
+	redir @alias https://{$DOMAIN}{uri} permanent
+
 	encode zstd gzip
 
 	header {
