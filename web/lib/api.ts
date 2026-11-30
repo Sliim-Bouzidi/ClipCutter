@@ -97,11 +97,12 @@ export type Source = {
   live_window_start?: number | null;
   /** YouTube, still live: when the stream started (epoch seconds), the origin of its clip clock. */
   stream_start?: number | null;
-  /** "Pick on video": which player can show this source (youtube/twitch: their own embed; hls: the page's). */
-  player?: "youtube" | "twitch" | "hls" | null;
+  /** "Pick on video": which player can show this source (youtube/twitch: their own embed; hls/file: the
+   *  page's own player on stream_url). */
+  player?: "youtube" | "twitch" | "hls" | "file" | null;
   /** YouTube video id, or Twitch VOD id. */
   video_id?: string | null;
-  /** hls: a light rendition of the stream, played straight from the site's CDN. */
+  /** hls/file: a light rendition, played straight from the site's CDN. */
   stream_url?: string | null;
   notice: string | null;
 };

@@ -3,20 +3,20 @@
 import { useEffect, useRef, useState } from "react";
 import { formatTime } from "@/lib/time";
 import TimeField from "../TimeField";
-import HlsPlayer from "./HlsPlayer";
+import StreamPlayer from "./StreamPlayer";
 import TwitchPlayer from "./TwitchPlayer";
 import type { PickerPlayer } from "./types";
 import YouTubePlayer from "./YouTubePlayer";
 
 // "Pick on video", an option next to typing the times: the video in a player, Start/End fields, a two-dot
-// slider and Preview. The player is the site's own (YouTube, Twitch) or the page's (Kick's HLS); the cut itself
-// is still made by the server, frame-exact, from the times picked here.
+// slider and Preview. The player is the site's own (YouTube, Twitch) or the page's (files, Kick's HLS); the cut
+// itself is still made by the server, frame-exact, from the times picked here.
 
 /** Which player shows the source, and what it needs. */
 export type PickerMedia =
   | { kind: "youtube"; videoId: string; live: boolean; streamStart: number | null }
   | { kind: "twitch"; videoId: string }
-  | { kind: "hls"; url: string };
+  | { kind: "stream"; url: string; type: "hls" | "file" };
 
 const MIN_CLIP = 1;
 const round = (t: number) => Math.round(t * 10) / 10;
@@ -158,8 +158,9 @@ export default function VideoPicker({
             onApprox={() => setApprox(true)} {...events} />
         )}
         {media.kind === "twitch" && <TwitchPlayer videoId={media.videoId} {...events} />}
-        {media.kind === "hls" && <HlsPlayer url={media.url} {...events} />}
-        {!player && (
+        {media.kind === "stream" && <StreamPlayer url={media.url} type={media.type} {...events} />}
+        {/* The site's player has its own loading indicator; the embeds get this one. */}
+        {!player && media.kind !== "stream" && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
             <span className="size-6 animate-spin rounded-full border-2 border-white/15 border-t-brand" aria-hidden />
           </div>
