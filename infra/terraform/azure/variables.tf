@@ -62,10 +62,14 @@ variable "os_disk_gb" {
   default     = 64
 }
 
-variable "github_repo" {
-  description = "owner/name of the GitHub repository whose Actions may sign in to Azure (OIDC, read-only)."
+variable "github_oidc_subject_prefix" {
+  description = <<-EOT
+    Start of the OIDC token subject for the GitHub repository whose Actions may sign in (read-only).
+    This repository uses GitHub's immutable form, owner@id/repo@id, so a renamed or re-created repository with
+    the same name can't sign in. See: gh api repos/OWNER/REPO/actions/oidc/customization/sub
+  EOT
   type        = string
-  default     = "Sliim-Bouzidi/ClipCutter"
+  default     = "repo:Sliim-Bouzidi@94687890/ClipCutter@1476078518"
 }
 
 variable "key_vault_admin_object_id" {
