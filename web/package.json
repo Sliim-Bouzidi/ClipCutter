@@ -9,10 +9,14 @@
     "start": "next start"
   },
   "dependencies": {
+    "@types/mdx": "^2.0.14",
     "@videojs/core": "^10.5.0",
     "@videojs/react": "^10.5.0",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
+    "fumadocs-core": "^16.19.8",
+    "fumadocs-mdx": "^15.6.4",
+    "fumadocs-ui": "^16.19.8",
     "hls.js": "^1.7.4",
     "lucide-react": "^1.83.0",
     "next": "16.4.6",

@@ -1,0 +1,29 @@
+---
+title: Limits
+description: The same limits apply to the site and to the MCP server.
+---
+
+Clip Cutter is free and runs on a small server, so every visitor (or agent) gets a fair share.
+Limits are counted per IP address, for the site and the MCP server together.
+
+| Limit                         | Value                           |
+| ----------------------------- | ------------------------------- |
+| Length of one clip            | 3 minutes                       |
+| Total length of one cut       | 10 minutes                      |
+| Clips in one cut              | 10                              |
+| Cuts per hour                 | 15                              |
+| Cuts running at the same time | 2                               |
+| Link lookups per minute       | 20                              |
+| Best quality                  | 1080p, 60 fps                   |
+| Download links last           | 1 hour (then files are deleted) |
+
+## When you hit a limit
+
+The tool result is an error that says which limit was hit, and `retry_after_seconds` says when to try again.
+When the server is busy (too many cuts queued for everyone), it asks you to try again in a few minutes.
+
+## Live streams
+
+A stream that is still live can be clipped up to its current end. On YouTube only the last part of a live
+stream is reachable while it is live; the error says from which time you can start. Use `last` in
+[`cut_clip`](/docs/tools#cut_clip) for "the last N seconds".
