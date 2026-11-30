@@ -6,7 +6,7 @@ import { cleanTimeInput, formatBytes, formatTime, smartParseTime } from "@/lib/t
 import { ClipPlayer } from "./ClipPlayer";
 import { ClipShareButton } from "./Share";
 import { CutButton, LoadButton } from "./ActionButtons";
-import { DownloadIcon } from "./solar/linear";
+import { CloseIcon, DownloadIcon, VideoFrameIcon } from "./solar/linear";
 import StoryButton from "./StoryButton";
 import VideoPicker, { type PickerMedia } from "./picker/VideoPicker";
 import QuickClipMenu from "./QuickClipMenu";
@@ -410,11 +410,7 @@ export default function Cutter() {
               aria-label={picking ? "Hide the video" : "Pick the times on the video"}
               className={`group absolute top-3 right-3 z-10 grid size-8 place-items-center rounded-lg ring-1 transition ${picking
                 ? "bg-brand text-black ring-brand" : "bg-black/40 text-zinc-300 ring-white/15 hover:text-white hover:ring-brand/60"}`}>
-              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
-                <path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor" stroke="none" />
-              </svg>
+              <VideoFrameIcon className="size-4" />
               <span className="pointer-events-none absolute top-full right-0 mt-1.5 rounded-md bg-zinc-800 px-2 py-1 text-[11px]
                 whitespace-nowrap text-zinc-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                 {picking ? "Hide video" : "Pick on video"}
@@ -638,9 +634,7 @@ function PreviewPanel({ p, quality, fmt, onSet, onClose }: {
         </span>
         <button type="button" onClick={onClose} aria-label="Close preview" title="Close"
           className="grid size-7 place-items-center rounded-full text-zinc-500 transition hover:bg-white/10 hover:text-white">
-          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
+          <CloseIcon className="size-4" />
         </button>
       </div>
       {p.status === "loading" && (
@@ -715,9 +709,7 @@ function ResultCard({ result, onDismiss }: { result: Result; onDismiss: () => vo
           Expires in {minsLeft} min
           <button type="button" onClick={onDismiss} aria-label="Remove from the list" title="Remove from the list"
             className="grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white">
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
+            <CloseIcon className="size-4" />
           </button>
         </span>
       </div>

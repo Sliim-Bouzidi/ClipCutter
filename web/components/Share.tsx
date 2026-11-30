@@ -2,6 +2,7 @@
 
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
+import { CheckCircleIcon, DotsIcon, LinkIcon as SolarLink, ShareIcon as SolarShare } from "./solar/linear";
 
 // Brand marks as inline SVG (lucide no longer ships brand icons). Paths: Simple Icons (CC0).
 const X_PATH =
@@ -12,33 +13,11 @@ const REDDIT_PATH =
   "M12 0C5.373 0 0 5.373 0 12c0 3.314 1.343 6.314 3.515 8.485l-2.286 2.286A.72.72 0 0 0 1.738 24H12c6.627 0 12-5.373 12-12S18.627 0 12 0Zm4.388 3.199a1.999 1.999 0 1 1-1.947 2.46v.002a2.368 2.368 0 0 0-2.032 2.341v.007c1.776.067 3.4.567 4.686 1.363a2.802 2.802 0 1 1 2.908 4.753c-.088 3.256-3.637 5.876-7.997 5.876-4.361 0-7.905-2.617-7.998-5.87a2.8 2.8 0 0 1 1.189-5.34c.645 0 1.239.218 1.712.585 1.275-.79 2.881-1.291 4.64-1.365v-.01a3.229 3.229 0 0 1 2.88-3.207 2 2 0 0 1 1.959-1.595Zm-8.085 8.376c-.784 0-1.459.78-1.506 1.797-.047 1.016.64 1.429 1.426 1.429.786 0 1.371-.369 1.418-1.385.047-1.017-.553-1.841-1.338-1.841Zm7.406 0c-.786 0-1.385.824-1.338 1.841.047 1.017.634 1.385 1.418 1.385.785 0 1.473-.413 1.426-1.429-.046-1.017-.721-1.797-1.506-1.797Zm-3.703 4.013c-.974 0-1.907.048-2.77.135a.222.222 0 0 0-.183.305 3.199 3.199 0 0 0 2.953 1.964 3.2 3.2 0 0 0 2.953-1.964.222.222 0 0 0-.184-.305 27.75 27.75 0 0 0-2.769-.135Z";
 
 const svg = { viewBox: "0 0 24 24", "aria-hidden": true } as const;
-const line = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-function ShareIcon() {
-  return (
-    <svg {...svg} {...line} className="size-4">
-      <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" /><path d="m16 6-4-4-4 4" /><path d="M12 2v13" />
-    </svg>
-  );
-}
-function CheckIcon() {
-  return <svg {...svg} {...line} strokeWidth={2.5} className="size-4"><path d="M20 6 9 17l-5-5" /></svg>;
-}
-function LinkIcon() {
-  return (
-    <svg {...svg} {...line} className="size-4">
-      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-    </svg>
-  );
-}
-function MoreIcon() {
-  return (
-    <svg {...svg} {...line} className="size-4">
-      <circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" />
-    </svg>
-  );
-}
+const ShareIcon = () => <SolarShare className="size-4" />;
+const CheckIcon = () => <CheckCircleIcon className="size-4" />;
+const LinkIcon = () => <SolarLink className="size-4" />;
+const MoreIcon = () => <DotsIcon className="size-4" />;
 
 /** Copies text; "copied" stays true for 2 s so the button can say so. */
 function useCopy() {
