@@ -28,12 +28,16 @@
 .docs-prose { color: #c9ccd3; font-size: 15px; line-height: 1.75; }
 .docs-prose :where(h2, h3) { color: #fff; font-weight: 600; letter-spacing: -0.01em; scroll-margin-top: 5.5rem; }
 .docs-prose :where(h2) { margin-top: 3rem; font-size: 1.5rem; }
+/* Links: no underline, a light-yellow highlighter stroke behind the words (three hand-drawn shapes). */
 .docs-prose :where(a):not(:where([class~="not-prose"] *)) {
-  color: #fff; font-weight: 500; text-decoration: underline; text-underline-offset: 4px;
-  text-decoration-color: rgb(31 230 90 / 0.55); transition: text-decoration-color 0.2s;
+  color: #fff; font-weight: 500; text-decoration: none; padding: 0 0.15em; margin: 0 -0.05em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1 9 C18 6 40 10 62 7 S90 8 99 6 L98 16 C80 18 55 14 33 17 S8 17 2 15 Z' fill='%23fde68a' fill-opacity='.42'/%3E%3C/svg%3E") no-repeat 0 85% / 100% 70%;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: filter 0.2s;
 }
-.docs-prose :where(a):hover { text-decoration-color: #1fe65a; }
-.docs-prose :where(h1, h2, h3, h4) a { color: inherit; font-weight: inherit; text-decoration: none; }
+.docs-prose :where(p, li, td) a:nth-of-type(3n+2) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M2 7 C25 9 48 5 70 8 S93 6 98 8 L99 17 C74 15 52 19 28 16 S7 18 1 16 Z' fill='%23fde68a' fill-opacity='.42'/%3E%3C/svg%3E"); }
+.docs-prose :where(p, li, td) a:nth-of-type(3n) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1 8 C14 10 37 6 58 9 S88 5 99 9 L97 15 C78 19 60 15 40 18 S12 15 3 17 Z' fill='%23fde68a' fill-opacity='.42'/%3E%3C/svg%3E"); }
+.docs-prose :where(a):hover { filter: brightness(1.35) saturate(1.2); }
+.docs-prose :where(h1, h2, h3, h4) a { color: inherit; font-weight: inherit; text-decoration: none; background: none !important; padding: 0; margin: 0; }
 .docs-prose :where(:not(pre) > code) {
   border: 0; border-radius: 6px; background: rgb(255 255 255 / 0.08); color: #e7e9ee;
   padding: 0.15em 0.4em; font-size: 0.85em;
