@@ -65,6 +65,21 @@ body {
   animation: cc-shimmer 1.6s linear infinite;
 }
 
+/* FAQ: the answer slides open and closed (height + fade) instead of snapping. Browsers without
+   ::details-content (older Firefox/Safari) simply open it instantly. */
+.cc-faq { interpolate-size: allow-keywords; }
+.cc-faq::details-content {
+  block-size: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: block-size 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease,
+    content-visibility 0.35s allow-discrete;
+}
+.cc-faq[open]::details-content { block-size: auto; opacity: 1; }
+.cc-faq-icon { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s; }
+.cc-faq[open] .cc-faq-icon { transform: rotate(45deg); color: var(--color-brand); }
+
 @media (prefers-reduced-motion: reduce) {
   .cc-brand-glow, .cc-rise, .cc-pop, .cc-shimmer { animation: none; }
+  .cc-faq::details-content, .cc-faq-icon { transition: none; }
 }
