@@ -101,6 +101,8 @@ export default function Cutter() {
   const [activeId, setActiveId] = useState<number>(1);
   /** Why YouTube's player can't be used for this video (embedding off...): Preview clip still works. */
   const [embedError, setEmbedError] = useState<string | null>(null);
+  /** The video picker is an option: typing times is the default; the button in the video card opens it. */
+  const [picking, setPicking] = useState(false);
   /** Set when the user presses Cut: from then on every problem is shown, even untouched fields. */
   const [attempted, setAttempted] = useState(false);
 
@@ -167,6 +169,7 @@ export default function Cutter() {
       if (res.status === "error" || !res.result) throw new ApiError(res.error || "Couldn't read this link.", 400);
       setSource(res.result);
       setEmbedError(null);
+      setPicking(false);
       setQuality(res.result.qualities[0] || "1080p60");
       setRows((r) => r.map((row) => ({ ...row, preview: undefined })));
     } catch (err) {
@@ -314,20 +317,21 @@ export default function Cutter() {
   const liveWindow = earliestStart !== null && videoLength ? videoLength - (earliestStart - 10) : null;
   const quickOk = !!source && source.seekable && !submitting && !busyJob && (!needsCaptcha || !!token);
 
-  // YouTube: times are picked on YouTube's own player with a range bar (other sites: typed + Preview clip).
-  const scrubber = !!source?.video_id && source.site === "youtube" && source.seekable && !embedError && !!videoLength;
+  // Optional: pick the times on the video itself (YouTube's own player). Typing them stays the default.
+  const canPick = !!source?.video_id && source.site === "youtube" && source.seekable && !embedError && !!videoLength;
+  const scrubber = canPick && picking;
   const activeRow = rows.find((r) => r.id === activeId) ?? rows[0];
-  // Give the first clip a starting range so there are handles to drag: the first 30 s of a video, or for a
-  // live stream the 30 s before where it is now.
+  // When the picker opens on an empty first clip, give it a starting range so there are dots to drag: the
+  // first 30 s of a video, or for a live stream the 30 s before where it is now.
   useEffect(() => {
-    if (!source?.video_id || !source.seekable || !source.duration) return;
+    if (!picking || !source?.video_id || !source.seekable || !source.duration) return;
     const len = source.duration;
     const [s, e] = source.is_live ? [Math.max(source.live_window_start ?? 0, len - 30), len] : [0, Math.min(30, len)];
     setRows((rs) => rs.map((r, i) => (i === 0 && !r.start.trim() && !r.end.trim()
       ? { ...r, start: ft(Math.floor(s)), end: ft(Math.floor(e)) } : r)));
-    // Only when a new video is loaded.
+    // Only when the picker is opened (or a new video loaded with it open).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source?.source_id]);
+  }, [picking, source?.source_id]);
 
   /** Sends one job and follows it; finished clips go into "Your clips". */
   async function submitJob(clips: unknown[], sigs: string[]) {
@@ -454,6 +458,19 @@ export default function Cutter() {
                   ))}
                 </SelectContent>
               </Select>
+              {canPick && (
+                <button type="button" onClick={() => setPicking((p) => !p)} aria-pressed={picking}
+                  title={picking ? "Hide the video and type the times" : "Watch the video here and pick the start and end on it"}
+                  className={`ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ring-1 transition ${picking
+                    ? "bg-brand text-black ring-brand" : "text-zinc-200 ring-white/15 hover:bg-white/5 hover:ring-brand/50"}`}>
+                  <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2"
+                    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+                    <path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor" stroke="none" />
+                  </svg>
+                  {picking ? "Hide video" : "Pick on video"}
+                </button>
+              )}
             </div>
             {source.notice && <Alert kind={source.seekable ? "info" : "error"}>{source.notice}</Alert>}
           </div>
