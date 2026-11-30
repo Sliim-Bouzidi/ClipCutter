@@ -15,10 +15,10 @@ export function LoadButton({ busy, disabled, className = "" }: { busy: boolean; 
     <button type="submit" disabled={disabled} data-busy={busy || undefined}
       className={`btn-primary cc-glide relative overflow-hidden ${className}`}>
       <span className="inline-flex items-center">
-        <span aria-hidden className="cc-glide-slot cc-glide-left"><ArrowRightIcon className="size-[1.05em]" /></span>
+        <span aria-hidden className="cc-glide-slot cc-glide-left"><ArrowRightIcon className="size-[1.05em] [stroke-width:2.75]" /></span>
         <span>{busy ? "Checking" : "Load"}</span>
         <span aria-hidden className="cc-glide-slot cc-glide-right">
-          {busy ? <span className="cc-vortex-bar" /> : <ArrowRightIcon className="size-[1.05em]" />}
+          {busy ? <span className="cc-vortex-bar" /> : <ArrowRightIcon className="size-[1.05em] [stroke-width:2.75]" />}
         </span>
       </span>
     </button>
