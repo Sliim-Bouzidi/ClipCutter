@@ -49,6 +49,9 @@ ffmpeg. The whole stream is never downloaded.
 
 ### Architecture
 
+Diagrams of the full infrastructure (GitHub Actions, registry, Azure), the Azure resources and the life of a clip:
+**[docs/architecture](docs/architecture/README.md)**.
+
 ```mermaid
 flowchart LR
     U(["Browser"]) -->|"HTTPS"| C["Caddy<br/><sub>prod only: TLS</sub>"]

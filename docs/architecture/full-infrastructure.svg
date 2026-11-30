@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1060" width="1400" height="1060" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Clip Cutter: full infrastructure</title>
+<desc id="d">From a git push to a clip: GitHub, GitHub Actions CI and CD, GitHub Container Registry, and the Azure VM running Docker Compose (Caddy, web, api, workers, redis, cleanup), used by visitors and AI agents.</desc>
+<defs><marker id="m-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#C50F1F"/></marker><marker id="s-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#C50F1F"/></marker><marker id="m-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#737373"/></marker><marker id="s-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#737373"/></marker><marker id="m-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0078D4"/></marker><marker id="s-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0078D4"/></marker><marker id="m-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#404040"/></marker><marker id="s-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#404040"/></marker><marker id="m-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#107C10"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#107C10"/></marker><marker id="m-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6E40C9"/></marker><marker id="s-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6E40C9"/></marker><symbol id="i-actions" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="#2088FF"/><circle cx="16" cy="16" r="9" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M14 11.8l6.2 4.2-6.2 4.2z" fill="#fff"/></symbol><symbol id="i-azure" viewBox="0 0 32 32"><path d="M11.2 3.5h7.4L10.4 28.5H2.6z" fill="#0062AD"/><path d="M19.8 7.5L29.4 28.5H11.6l9.6-3.2-5.2-6.6z" fill="#3CCBF4"/></symbol><symbol id="i-caddy" viewBox="0 0 32 32"><rect x="6.5" y="14" width="19" height="14.5" rx="2.5" fill="#22B638"/><path d="M10.5 14v-3.5a5.5 5.5 0 0 1 11 0V14" stroke="#22B638" stroke-width="3" fill="none"/><circle cx="16" cy="20.3" r="2.1" fill="#fff"/><rect x="15.2" y="21" width="1.6" height="4" fill="#fff"/></symbol><symbol id="i-docker" viewBox="0 0 32 32"><path d="M2.5 15.5h22.8c1.2-1.3 2.9-1.5 4.4-.7-.6 1.6-1.8 2.5-3.2 2.6C25 23.6 19.8 27.5 12.6 27.5 6.4 27.5 3.4 23.4 2.5 15.5z" fill="#1D63ED"/><g fill="#1D63ED"><rect x="6" y="11.5" width="3.4" height="3.2"/><rect x="10" y="11.5" width="3.4" height="3.2"/><rect x="14" y="11.5" width="3.4" height="3.2"/><rect x="18" y="11.5" width="3.4" height="3.2"/><rect x="10" y="7.8" width="3.4" height="3.2"/><rect x="14" y="7.8" width="3.4" height="3.2"/><rect x="14" y="4.1" width="3.4" height="3.2"/></g></symbol><symbol id="i-fastapi" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14.5" fill="#009688"/><path d="M17.6 5.5L9.5 18h5.7l-1.4 8.5L22.5 13.8h-5.8z" fill="#fff"/></symbol><symbol id="i-github" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14.5" fill="#24292F"/><path d="M10.6 22.2c-1-1.4-1.7-3-1.7-4.9 0-1.6.5-3 1.5-4.1-.2-1.2 0-2.7.5-3.7 1.4 0 2.6.7 3.6 1.5a10 10 0 0 1 3 0c1-.8 2.2-1.5 3.6-1.5.5 1 .7 2.5.5 3.7 1 1.1 1.5 2.5 1.5 4.1 0 1.9-.7 3.5-1.7 4.9z" fill="#fff"/><path d="M13.6 22h4.8v7.2a14 14 0 0 1-4.8 0z" fill="#fff"/><path d="M13.6 25.5c-2 .4-3.4-.3-4.2-2" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></symbol><symbol id="i-globe" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#E5F1FB" stroke="#0078D4" stroke-width="2"/><ellipse cx="16" cy="16" rx="5.5" ry="13" fill="none" stroke="#0078D4" stroke-width="1.6"/><path d="M3 16h26M5 9.5h22M5 22.5h22" stroke="#0078D4" stroke-width="1.4"/></symbol><symbol id="i-kick" viewBox="0 0 32 32"><rect x="2.5" y="2.5" width="27" height="27" rx="6" fill="#53FC18"/><path d="M9.5 8h4.2v5.6h1.6L18.4 8h4.4l-4 8 4 8h-4.4l-3.1-5.6h-1.6V24H9.5z" fill="#000"/></symbol><symbol id="i-kv" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#FFB900"/><circle cx="16" cy="16" r="10" fill="#FFD75E"/><circle cx="16" cy="13.3" r="3.2" fill="#7A5300"/><path d="M14.4 15h3.2l1 7.5h-5.2z" fill="#7A5300"/></symbol><symbol id="i-laptop" viewBox="0 0 32 32"><rect x="5" y="6" width="22" height="15" rx="1.5" fill="#505050"/><rect x="7" y="8" width="18" height="11" fill="#50E6FF"/><path d="M2 22.5h28l-2.5 3.5h-23z" fill="#949494"/></symbol><symbol id="i-mi" viewBox="0 0 32 32"><rect x="3" y="7" width="26" height="18" rx="2" fill="#0078D4"/><circle cx="11" cy="16" r="4.2" fill="#FFB900"/><circle cx="10.3" cy="16" r="1.4" fill="#0078D4"/><path d="M14.5 14.8h11v2.6h-2v2.4h-2.6v-2.4h-6.4z" fill="#FFB900"/></symbol><symbol id="i-next" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14.5" fill="#000"/><path d="M11 22.5v-13h1.9l7.4 10.6V9.5h1.8v13h-1.8l-7.4-10.6v10.6z" fill="#fff"/></symbol><symbol id="i-nsg" viewBox="0 0 32 32"><path d="M16 2l12 4v8c0 8-5.4 13.4-12 16C9.4 27.4 4 22 4 14V6z" fill="#0F5BAA"/><path d="M16 2v28c6.6-2.6 12-8 12-16V6z" fill="#2A8FE8"/><path d="M11 16l3.5 3.5L21.5 12" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-package" viewBox="0 0 32 32"><path d="M16 3l11.5 6.5v13L16 29 4.5 22.5v-13z" fill="#6E40C9"/><path d="M16 16l11.5-6.5M16 16L4.5 9.5M16 16v13" stroke="#fff" stroke-width="1.7" fill="none"/></symbol><symbol id="i-pip" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#0078D4"/><circle cx="16" cy="16" r="13" fill="none" stroke="#50E6FF" stroke-width="1.5"/><text x="16" y="20.2" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial, sans-serif">IP</text></symbol><symbol id="i-redis" viewBox="0 0 32 32"><path d="M4 21.5v2.6L16 28.6l12-4.5v-2.6L16 26z" fill="#A41E11"/><path d="M4 21.5L16 17l12 4.5L16 26z" fill="#DC382D"/><path d="M4 14.5v2.6L16 21.6l12-4.5v-2.6L16 19z" fill="#A41E11"/><path d="M4 14.5L16 10l12 4.5L16 19z" fill="#DC382D"/><path d="M4 7.5v2.6L16 14.6l12-4.5V7.5L16 12z" fill="#A41E11"/><path d="M4 7.5L16 3l12 4.5L16 12z" fill="#DC382D"/></symbol><symbol id="i-rg" viewBox="0 0 32 32"><path d="M9 5H4v22h5" stroke="#0078D4" stroke-width="2.4" fill="none"/><path d="M23 5h5v22h-5" stroke="#0078D4" stroke-width="2.4" fill="none"/><path d="M16 8.5l6.5 3.6v7.6L16 23.4l-6.5-3.7v-7.6z" fill="#5EA0EF"/><path d="M16 15.8l6.5-3.7M16 15.8l-6.5-3.7M16 15.8v7.6" stroke="#fff" stroke-width="1.1" fill="none"/></symbol><symbol id="i-robot" viewBox="0 0 32 32"><path d="M16 3v4" stroke="#8661C5" stroke-width="2"/><circle cx="16" cy="3.5" r="2" fill="#8661C5"/><rect x="5" y="8" width="22" height="17" rx="5" fill="#8661C5"/><circle cx="11.5" cy="16" r="2.6" fill="#fff"/><circle cx="20.5" cy="16" r="2.6" fill="#fff"/><path d="M12 21.5h8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><rect x="2" y="13" width="3" height="6" rx="1" fill="#5C2D91"/><rect x="27" y="13" width="3" height="6" rx="1" fill="#5C2D91"/></symbol><symbol id="i-sub" viewBox="0 0 32 32"><circle cx="11" cy="16" r="7.5" fill="#FFB900"/><circle cx="9.5" cy="16" r="2.4" fill="#fff"/><path d="M17.5 14h12v4h-2v3.5h-3.2V18h-6.8z" fill="#FFB900"/></symbol><symbol id="i-subnet" viewBox="0 0 32 32"><rect x="3" y="7" width="26" height="18" rx="2" fill="#fff" stroke="#0078D4" stroke-width="2" stroke-dasharray="3.5 2"/><circle cx="11" cy="16" r="2" fill="#7FBA00"/><circle cx="16" cy="16" r="2" fill="#7FBA00"/><circle cx="21" cy="16" r="2" fill="#7FBA00"/></symbol><symbol id="i-trash" viewBox="0 0 32 32"><path d="M9 10.5h14l-1.3 16.5H10.3z" fill="#767676"/><rect x="6.5" y="7" width="19" height="2.6" rx="1" fill="#505050"/><rect x="13" y="4.3" width="6" height="3" rx="1" fill="#505050"/><path d="M13 14v9.5M16 14v9.5M19 14v9.5" stroke="#fff" stroke-width="1.3"/></symbol><symbol id="i-twitch" viewBox="0 0 32 32"><path d="M6.5 3L4 8.5V27h6v3.5h3.5L17 27h5l6.5-6.5V3z" fill="#9146FF"/><path d="M8.5 5.5h17.5v13.8l-4 4h-6l-3.5 3.5v-3.5h-4z" fill="#fff"/><rect x="14.6" y="9.8" width="2.4" height="6.4" fill="#9146FF"/><rect x="20.2" y="9.8" width="2.4" height="6.4" fill="#9146FF"/></symbol><symbol id="i-user" viewBox="0 0 32 32"><circle cx="16" cy="10" r="6" fill="#32BEDD"/><path d="M4.5 29c0-6.6 5.1-11 11.5-11s11.5 4.4 11.5 11z" fill="#0078D4"/></symbol><symbol id="i-vm" viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="19" rx="1.5" fill="#0078D4"/><rect x="4" y="6" width="24" height="15" fill="#50E6FF" opacity=".3"/><path d="M16 8l5 2.6v5.6L16 19l-5-2.8v-5.6z" fill="#fff"/><path d="M16 13.4l5-2.8M16 13.4l-5-2.8M16 13.4V19" stroke="#0078D4" stroke-width=".9" fill="none"/><path d="M12.5 23h7l1 4h-9z" fill="#949494"/><rect x="9" y="27" width="14" height="2" rx="1" fill="#767676"/></symbol><symbol id="i-vnet" viewBox="0 0 32 32"><path d="M9 8L3 16l6 8" stroke="#0078D4" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M23 8l6 8-6 8" stroke="#0078D4" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="16" r="2.2" fill="#7FBA00"/><circle cx="16" cy="16" r="2.2" fill="#7FBA00"/><circle cx="21" cy="16" r="2.2" fill="#7FBA00"/></symbol><symbol id="i-volume" viewBox="0 0 32 32"><path d="M5 8.5v15c0 2.2 4.9 4 11 4s11-1.8 11-4v-15" fill="#5E5E5E"/><ellipse cx="16" cy="8.5" rx="11" ry="4" fill="#A0A0A0"/><path d="M5 16c0 2.2 4.9 4 11 4s11-1.8 11-4" stroke="#A0A0A0" stroke-width="1.3" fill="none"/></symbol><symbol id="i-worker" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11.3" fill="none" stroke="#5C2D91" stroke-width="5" stroke-dasharray="4.4 4.48"/><circle cx="16" cy="16" r="9" fill="#5C2D91"/><circle cx="16" cy="16" r="3.6" fill="#fff"/></symbol><symbol id="i-workerfast" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11.3" fill="none" stroke="#8661C5" stroke-width="5" stroke-dasharray="4.4 4.48"/><circle cx="16" cy="16" r="9" fill="#8661C5"/><path d="M17 10.5l-5 6.5h3.5l-1 5 5-6.8h-3.6z" fill="#fff"/></symbol><symbol id="i-youtube" viewBox="0 0 32 32"><rect x="2" y="7" width="28" height="19" rx="5.5" fill="#FF0000"/><path d="M13 11.5l8.2 5-8.2 5z" fill="#fff"/></symbol></defs>
+<rect width="1400" height="1060" fill="#FFFFFF"/>
+<text x="40" y="46" font-size="22" font-weight="700" fill="#201F1E" text-anchor="start">Clip Cutter: full infrastructure</text>
+<text x="40" y="70" font-size="13" font-weight="400" fill="#605E5C" text-anchor="start">From the developer&#x27;s laptop to the Azure VM that serves clip-cutter.app, with the real tools</text>
+<rect x="40" y="92" width="1320" height="158" rx="4" fill="#F8F8F8" stroke="#C8C6C4" stroke-width="1.3"/>
+<text x="50" y="114" font-size="13" font-weight="600" fill="#323130" text-anchor="start">DEVELOPMENT AND DELIVERY</text>
+<text x="233.2" y="114" font-size="11.5" font-weight="400" fill="#797775" text-anchor="start">(internet services)</text>
+<rect x="64" y="136" width="214" height="76" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-laptop" x="75" y="158.0" width="32" height="32"/>
+<text x="116" y="163.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">Developer</text>
+<text x="116" y="179.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">git push main</text>
+<text x="116" y="194.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">terraform apply (infra)</text>
+<rect x="330" y="136" width="214" height="76" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-github" x="341" y="158.0" width="32" height="32"/>
+<text x="382" y="163.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">GitHub repository</text>
+<text x="382" y="179.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">source code (open source)</text>
+<text x="382" y="194.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">Actions secrets + variables</text>
+<rect x="596" y="136" width="214" height="76" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-actions" x="607" y="158.0" width="32" height="32"/>
+<text x="648" y="163.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">GitHub Actions: CI</text>
+<text x="648" y="179.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">backend tests with ffmpeg</text>
+<text x="648" y="194.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">web build (types + Next.js)</text>
+<rect x="862" y="136" width="214" height="76" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-actions" x="873" y="158.0" width="32" height="32"/>
+<text x="914" y="163.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">GitHub Actions: CD</text>
+<text x="914" y="179.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">build images, Trivy scan</text>
+<text x="914" y="194.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">publish, then deploy</text>
+<rect x="1128" y="136" width="208" height="76" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-package" x="1139" y="158.0" width="32" height="32"/>
+<text x="1180" y="163.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">GitHub Container Registry</text>
+<text x="1180" y="179.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">ghcr.io: backend + web</text>
+<text x="1180" y="194.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">tagged by commit SHA</text>
+<polyline points="278,174 328,174" fill="none" stroke="#404040" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m-dark)"/>
+<rect x="285.1" y="153" width="35.8" height="19" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="303" y="166" font-size="11.5" font-weight="600" fill="#3B3A39" text-anchor="middle">push</text>
+<polyline points="544,174 594,174" fill="none" stroke="#404040" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m-dark)"/>
+<rect x="541.5" y="153" width="55.1" height="19" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="569" y="166" font-size="11.5" font-weight="600" fill="#3B3A39" text-anchor="middle">trigger</text>
+<polyline points="810,174 860,174" fill="none" stroke="#404040" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m-dark)"/>
+<rect x="810.7" y="153" width="48.6" height="19" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="835" y="166" font-size="11.5" font-weight="600" fill="#3B3A39" text-anchor="middle">passed</text>
+<polyline points="1076,174 1126,174" fill="none" stroke="#404040" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m-dark)"/>
+<rect x="1083.1" y="153" width="35.8" height="19" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="1101" y="166" font-size="11.5" font-weight="600" fill="#3B3A39" text-anchor="middle">push</text>
+<rect x="40" y="470" width="222" height="270" rx="4" fill="none" stroke="#8A8886" stroke-width="1.3" stroke-dasharray="6 4"/>
+<use href="#i-globe" x="48" y="477" width="20" height="20"/>
+<text x="74" y="492" font-size="13" font-weight="600" fill="#323130" text-anchor="start">INTERNET</text>
+<rect x="56" y="512" width="190" height="92" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-user" x="67" y="542.0" width="32" height="32"/>
+<text x="108" y="547.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">Visitors</text>
+<text x="108" y="563.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">browser</text>
+<text x="108" y="578.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">HTTPS: the site, /docs</text>
+<rect x="56" y="624" width="190" height="96" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-robot" x="67" y="656.0" width="32" height="32"/>
+<text x="108" y="654.0" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">AI agents</text>
+<text x="108" y="670.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">MCP clients</text>
+<text x="108" y="685.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">HTTPS: /mcp</text>
+<text x="108" y="700.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">(JSON-RPC tools)</text>
+<rect x="300" y="290" width="838" height="690" rx="4" fill="none" stroke="#8A8886" stroke-width="1.3" stroke-dasharray="7 4"/>
+<use href="#i-sub" x="308" y="297" width="20" height="20"/>
+<text x="334" y="312" font-size="13" font-weight="600" fill="#323130" text-anchor="start">Azure subscription</text>
+<use href="#i-azure" x="1104" y="296" width="24" height="24"/>
+<rect x="320" y="330" width="798" height="630" rx="4" fill="none" stroke="#8A8886" stroke-width="1.3" stroke-dasharray="5 4"/>
+<use href="#i-rg" x="328" y="337" width="20" height="20"/>
+<text x="354" y="352" font-size="13" font-weight="600" fill="#323130" text-anchor="start">Resource group</text>
+<text x="464.2" y="352" font-size="11.5" font-weight="400" fill="#797775" text-anchor="start">(created by Terraform)</text>
+<rect x="350" y="372" width="556" height="568" rx="4" fill="none" stroke="#0078D4" stroke-width="1.3" stroke-dasharray="6 4"/>
+<use href="#i-vnet" x="358" y="379" width="20" height="20"/>
+<text x="384" y="394" font-size="13" font-weight="600" fill="#0F5BAA" text-anchor="start">Virtual network</text>
+<rect x="368" y="412" width="520" height="512" rx="4" fill="#F5FAFE" stroke="#5EA0EF" stroke-width="1.3"/>
+<use href="#i-subnet" x="376" y="419" width="20" height="20"/>
+<text x="402" y="434" font-size="13" font-weight="600" fill="#0F5BAA" text-anchor="start">Subnet</text>
+<rect x="386" y="452" width="484" height="456" rx="4" fill="#FFFFFF" stroke="#C50F1F" stroke-width="1.3" stroke-dasharray="5 3"/>
+<use href="#i-nsg" x="394" y="459" width="20" height="20"/>
+<text x="420" y="474" font-size="13" font-weight="600" fill="#A80000" text-anchor="start">Network security group</text>
+<text x="588.6" y="474" font-size="11.5" font-weight="400" fill="#797775" text-anchor="start">80/443 open · SSH restricted</text>
+<rect x="404" y="492" width="448" height="400" rx="4" fill="#FFFFFF" stroke="#0078D4" stroke-width="1.3"/>
+<use href="#i-vm" x="412" y="499" width="20" height="20"/>
+<text x="438" y="514" font-size="13" font-weight="600" fill="#0F5BAA" text-anchor="start">Linux VM</text>
+<text x="504.4" y="514" font-size="11.5" font-weight="400" fill="#797775" text-anchor="start">Ubuntu 24.04 LTS · Docker Compose</text>
+<use href="#i-docker" x="812" y="498" width="26" height="26"/>
+<rect x="420" y="600" width="128" height="58" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-caddy" x="431" y="615.0" width="28" height="28"/>
+<text x="468" y="626.0" font-size="13" font-weight="600" fill="#201F1E" text-anchor="start">Caddy</text>
+<text x="468" y="642.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">HTTPS, routing</text>
+<rect x="568" y="536" width="128" height="58" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-next" x="579" y="551.0" width="28" height="28"/>
+<text x="616" y="562.0" font-size="13" font-weight="600" fill="#201F1E" text-anchor="start">web</text>
+<text x="616" y="578.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">Next.js UI, /docs</text>
+<rect x="568" y="628" width="128" height="58" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-fastapi" x="579" y="643.0" width="28" height="28"/>
+<text x="616" y="654.0" font-size="13" font-weight="600" fill="#201F1E" text-anchor="start">api</text>
+<text x="616" y="670.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">FastAPI, /mcp</text>
+<rect x="714" y="628" width="128" height="58" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-redis" x="725" y="643.0" width="28" height="28"/>
+<text x="762" y="654.0" font-size="13" font-weight="600" fill="#201F1E" text-anchor="start">redis</text>
+<text x="762" y="670.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">queues, job state</text>
+<rect x="568" y="724" width="128" height="58" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-workerfast" x="579" y="739.0" width="28" height="28"/>
+<text x="616" y="750.0" font-size="13" font-weight="600" fill="#201F1E" text-anchor="start">worker-fast ×2</text>
+<text x="616" y="766.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">probes, previews</text>
+<rect x="714" y="724" width="128" height="58" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-worker" x="725" y="739.0" width="28" height="28"/>
+<text x="762" y="750.0" font-size="13" font-weight="600" fill="#201F1E" text-anchor="start">worker ×2</text>
+<text x="762" y="766.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">yt-dlp + ffmpeg</text>
+<rect x="420" y="816" width="128" height="58" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-trash" x="431" y="831.0" width="28" height="28"/>
+<text x="468" y="842.0" font-size="13" font-weight="600" fill="#201F1E" text-anchor="start">cleanup</text>
+<text x="468" y="858.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">deletes after 1 h</text>
+<rect x="568" y="816" width="274" height="58" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-volume" x="579" y="831.0" width="28" height="28"/>
+<text x="616" y="842.0" font-size="13" font-weight="600" fill="#201F1E" text-anchor="start">media volume</text>
+<text x="616" y="858.0" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">finished MP4s, previews (1 h)</text>
+<polyline points="548,620 558,620 558,565 566,565" fill="none" stroke="#0078D4" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#m-blue)"/>
+<polyline points="548,638 558,638 558,657 566,657" fill="none" stroke="#0078D4" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#m-blue)"/>
+<polyline points="696,657 712,657" fill="none" stroke="#404040" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#m-dark)" marker-start="url(#s-dark)"/>
+<polyline points="778,686 778,722" fill="none" stroke="#404040" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#m-dark)"/>
+<polyline points="740,686 740,700 632,700 632,722" fill="none" stroke="#404040" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#m-dark)"/>
+<polyline points="778,782 778,814" fill="none" stroke="#404040" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#m-dark)"/>
+<polyline points="548,845 566,845" fill="none" stroke="#737373" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#m-grey)"/>
+<text x="426" y="680" font-size="11" font-weight="400" fill="#0F5BAA" text-anchor="start">/*  →  web</text>
+<text x="426" y="695" font-size="11" font-weight="400" fill="#0F5BAA" text-anchor="start">/api/*, /mcp  →  api</text>
+<use href="#i-pip" x="333" y="609" width="34" height="34"/>
+<text x="350" y="660" font-size="11.5" font-weight="600" fill="#201F1E" text-anchor="middle">Public IP</text>
+<text x="350" y="674" font-size="11" font-weight="400" fill="#605E5C" text-anchor="middle">(static)</text>
+<polyline points="246,558 292,558 292,617 331,617" fill="none" stroke="#0078D4" stroke-width="2" stroke-linejoin="round" marker-end="url(#m-blue)"/>
+<polyline points="246,672 292,672 292,634 331,634" fill="none" stroke="#0078D4" stroke-width="2" stroke-linejoin="round" marker-end="url(#m-blue)"/>
+<polyline points="368,626 418,626" fill="none" stroke="#0078D4" stroke-width="2" stroke-linejoin="round" marker-end="url(#m-blue)"/>
+<rect x="225.6" y="587" width="65.4" height="19" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="286" y="600" font-size="11" font-weight="600" fill="#0078D4" text-anchor="end">HTTPS 443</text>
+<rect x="930" y="552" width="172" height="76" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-kv" x="941" y="574.0" width="32" height="32"/>
+<text x="982" y="579.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">Key Vault</text>
+<text x="982" y="595.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">app secrets</text>
+<text x="982" y="610.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">(RBAC, no keys in git)</text>
+<polyline points="852,590 928,590" fill="none" stroke="#404040" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m-dark)"/>
+<rect x="862.5" y="559" width="55.1" height="34" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="890" y="572" font-size="11.5" font-weight="600" fill="#3B3A39" text-anchor="middle">read at</text>
+<text x="890" y="587" font-size="11.5" font-weight="600" fill="#3B3A39" text-anchor="middle">deploy</text>
+<rect x="930" y="648" width="172" height="70" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-mi" x="941" y="668.0" width="30" height="30"/>
+<text x="980" y="672.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">Managed identity</text>
+<text x="980" y="688.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">the VM&#x27;s own Entra ID</text>
+<text x="980" y="703.5" font-size="11.5" font-weight="400" fill="#605E5C" text-anchor="start">identity</text>
+<rect x="1168" y="610" width="192" height="256" rx="4" fill="none" stroke="#8A8886" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="1178" y="632" font-size="13" font-weight="600" fill="#323130" text-anchor="start">VIDEO PLATFORMS</text>
+<rect x="1184" y="646" width="160" height="56" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-kick" x="1195" y="660.0" width="28" height="28"/>
+<text x="1232" y="678.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">Kick</text>
+<rect x="1184" y="718" width="160" height="56" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-twitch" x="1195" y="732.0" width="28" height="28"/>
+<text x="1232" y="750.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">Twitch</text>
+<rect x="1184" y="790" width="160" height="56" rx="5" fill="#FFFFFF" stroke="#C8C6C4" stroke-width="1.1"/>
+<use href="#i-youtube" x="1195" y="804.0" width="28" height="28"/>
+<text x="1232" y="822.5" font-size="13.5" font-weight="600" fill="#201F1E" text-anchor="start">YouTube</text>
+<polyline points="842,753 1182,753" fill="none" stroke="#404040" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m-dark)"/>
+<rect x="907.2" y="732" width="209.6" height="19" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="1012" y="745" font-size="11.5" font-weight="600" fill="#3B3A39" text-anchor="middle">yt-dlp: only the needed seconds</text>
+<polyline points="969,212 969,268 796,268 796,490" fill="none" stroke="#C50F1F" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#m-red)"/>
+<rect x="706.3" y="251" width="351.3" height="19" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="882" y="264" font-size="11.5" font-weight="600" fill="#C50F1F" text-anchor="middle">SSH: deploy.sh  (pull, start, health check, rollback)</text>
+<polyline points="1232,212 1232,512 854,512" fill="none" stroke="#C50F1F" stroke-width="2" stroke-dasharray="7 4" stroke-linejoin="round" marker-end="url(#m-red)"/>
+<rect x="1109.6" y="495" width="80.8" height="19" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="1150" y="508" font-size="11.5" font-weight="600" fill="#C50F1F" text-anchor="middle">pull images</text>
+<polyline points="130,212 130,350 318,350" fill="none" stroke="#737373" stroke-width="1.6" stroke-dasharray="5 4" stroke-linejoin="round" marker-end="url(#m-grey)"/>
+<rect x="135.0" y="283" width="125.9" height="34" rx="3" fill="#FFFFFF" opacity=".95"/>
+<text x="140" y="296" font-size="11.5" font-weight="600" fill="#3B3A39" text-anchor="start">terraform apply</text>
+<text x="140" y="311" font-size="11.5" font-weight="600" fill="#3B3A39" text-anchor="start">(provisions Azure)</text>
+<line x1="40" y1="1012" x2="80" y2="1012" stroke="#C50F1F" stroke-width="2.2"/>
+<text x="88" y="1016" font-size="12" font-weight="400" fill="#605E5C" text-anchor="start">deployment</text>
+<line x1="190" y1="1012" x2="230" y2="1012" stroke="#C50F1F" stroke-width="2" stroke-dasharray="7 4"/>
+<text x="238" y="1016" font-size="12" font-weight="400" fill="#605E5C" text-anchor="start">image pull</text>
+<line x1="330" y1="1012" x2="370" y2="1012" stroke="#0078D4" stroke-width="2"/>
+<text x="378" y="1016" font-size="12" font-weight="400" fill="#605E5C" text-anchor="start">user traffic (HTTPS)</text>
+<line x1="520" y1="1012" x2="560" y2="1012" stroke="#737373" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="568" y="1016" font-size="12" font-weight="400" fill="#605E5C" text-anchor="start">provisioning (Terraform)</text>
+<text x="1360" y="1016" font-size="12" font-weight="400" fill="#797775" text-anchor="end">CI runs on every push and pull request; CD only after CI passes on main.</text>
+</svg>
