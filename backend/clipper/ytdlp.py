@@ -301,11 +301,37 @@ def format_args(quality: str) -> list[str]:
     return ["-f", selector, "-S", f"res:{h},fps:{fps},vcodec:h264,acodec:aac"]
 
 
+# The card's thumbnail: up to ~600 CSS px wide on phones, 256 on desktop; 1280x720 stays sharp on 2x screens.
+THUMB_W, THUMB_H = 1280, 720
+
+
+def _sized_thumb(url: str | None) -> str | None:
+    """A thumbnail URL at the card's size: fills Twitch's size templates, skips placeholders."""
+    if not url or "404_processing" in url:  # Twitch's "still processing" image, not the video
+        return None
+    for template in ("%{width}x%{height}", "{width}x{height}"):
+        url = url.replace(template, f"{THUMB_W}x{THUMB_H}")
+    return url
+
+
 def _thumb(info: dict) -> str | None:
-    if info.get("thumbnail"):
-        return info["thumbnail"]
-    thumbs = [t for t in info.get("thumbnails") or [] if t.get("url")]
-    return thumbs[-1]["url"] if thumbs else None
+    """The site's own thumbnail, preferring a 1280x720 one when the site lists it, else the largest."""
+    thumbs = [t for t in info.get("thumbnails") or [] if _sized_thumb(t.get("url"))]
+    exact = next((t for t in thumbs if f"{THUMB_W}x{THUMB_H}" in t["url"]
+                  or (t.get("width"), t.get("height")) == (THUMB_W, THUMB_H)), None)
+    if exact:
+        return _sized_thumb(exact["url"])
+    if _sized_thumb(info.get("thumbnail")):
+        return _sized_thumb(info["thumbnail"])
+    # yt-dlp lists thumbnails worst to best.
+    return _sized_thumb(thumbs[-1]["url"]) if thumbs else None
+
+
+def kick_live_thumb(info: dict) -> str | None:
+    """Kick's live preview of the channel (what its own site shows), 720p: yt-dlp has no thumbnail for
+    a live replay. Only right while the channel is live: a past broadcast would show today's stream."""
+    cid = str(info.get("channel_id") or "")
+    return f"https://web.kick.com/api/v1/channels/{cid}/thumbnail.jpeg?height={THUMB_H}" if cid.isdigit() else None
 
 
 def clean_title(title: str) -> str:
@@ -416,6 +442,7 @@ def probe(raw_url: str) -> SourceInfo:
                           "stream has ended: the replay becomes a normal video.")
     if parsed.site == "kick" and src.is_live:
         src.notice = KICK_LIVE_NOTICE
+        src.thumbnail = src.thumbnail or kick_live_thumb(info)
     return src
 
 
@@ -439,6 +466,7 @@ def _probe_kick_channel(parsed: ParsedUrl, t: int) -> SourceInfo:
     info = _run_json([], vod_parsed.url, t)
     src = _info_to_source(vod_parsed, info, vod_parsed.url, KICK_LIVE_NOTICE)
     src.is_live = True
+    src.thumbnail = src.thumbnail or kick_live_thumb(info)
     return src
 
 
@@ -465,6 +493,8 @@ def _probe_twitch_channel(parsed: ParsedUrl, t: int) -> SourceInfo:
                                       "This stream is still live; you're clipping its archive. "
                                       "Check the preview frames and nudge if needed.")
                 src.is_live = True
+                # An archive still being written has no thumbnail yet: the live preview is the same stream.
+                src.thumbnail = src.thumbnail or _thumb(live_info)
                 return src
         except SourceError:
             pass
