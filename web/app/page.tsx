@@ -89,10 +89,10 @@ export default function Home() {
         <h2 id="faq" className="text-center text-xl font-bold tracking-tight">Questions</h2>
         <div className="mt-5 divide-y divide-white/5 rounded-xl border border-white/5 bg-white/[0.02]">
           {FAQ.map(({ q, a }) => (
-            <details key={q} className="group px-4 py-3">
+            <details key={q} className="cc-faq group px-4 py-3">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-zinc-200 group-open:text-white [&::-webkit-details-marker]:hidden">
                 {q}
-                <span aria-hidden className="text-lg leading-none text-zinc-500 transition group-open:rotate-45">+</span>
+                <span aria-hidden className="cc-faq-icon text-lg leading-none text-zinc-500">+</span>
               </summary>
               <p className="mt-2 text-sm text-zinc-400">{a}</p>
             </details>
