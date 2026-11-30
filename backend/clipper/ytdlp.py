@@ -364,6 +364,10 @@ def _info_to_source(parsed: ParsedUrl, info: dict, url: str, notice: str | None 
 FILE_PREVIEW_HEIGHT = 1080
 
 
+# Kick's HLS in the page's player: one quality, light enough for a phone.
+HLS_PREVIEW_HEIGHT = 720
+
+
 def _light(formats: list[dict], limit: int = FILE_PREVIEW_HEIGHT) -> dict | None:
     """The best format at or under `limit` (else the smallest)."""
     if not formats:
@@ -383,7 +387,7 @@ def _player_fields(parsed: ParsedUrl, info: dict) -> dict:
     """How the page can play this source to pick times on it ({} when no player can).
 
     YouTube and Twitch videos play in their own embeds. Otherwise the page's player: on a plain video file
-    (clips; any site, a <video> may play another site's file) or on Kick's HLS (its CDN allows other sites).
+    (clips; any site, a <video> may play another site's file) or on Kick's HLS (one quality: its CDN allows other sites).
     Twitch's HLS can't be played that way (no CORS), hence its embed for replays and live.
     """
     if parsed.site == "youtube" and info.get("id"):
@@ -398,10 +402,10 @@ def _player_fields(parsed: ParsedUrl, info: dict) -> dict:
         return {"player": "file", "stream_url": best["url"]}
     hls = [f for f in formats if str(f.get("protocol", "")).startswith("m3u8")]
     if parsed.site == "kick" and hls:
-        # The master playlist (every quality, 160p to 1080p): the player picks what the connection allows.
-        # It is signed for about an hour, plenty for picking. Else one rendition.
-        master = next((f["manifest_url"] for f in hls if f.get("manifest_url")), None)
-        return {"player": "hls", "stream_url": master or _light(hls)["url"]}
+        # One quality's playlist (720p or under), not the master: Kick's master playlist (web.kick.com) only
+        # answers kick.com and localhost with CORS, so the site's own page couldn't load it, while each quality's
+        # playlist and its segments (Kick's CDN) allow any site.
+        return {"player": "hls", "stream_url": _light(hls, HLS_PREVIEW_HEIGHT)["url"]}
     return {}
 
 
