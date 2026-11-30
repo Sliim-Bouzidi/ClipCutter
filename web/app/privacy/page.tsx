@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import ContactEmail from "@/components/ContactEmail";
 
-export const metadata: Metadata = { title: "Privacy · Clip Cutter" };
+export const metadata: Metadata = {
+  title: "Privacy",
+  description:
+    "No accounts, no tracking, no ads: what Clip Cutter keeps (temporary job data, hashed IPs) and when it is deleted (about an hour).",
+  alternates: { canonical: "/privacy" },
+};
 
 export default function Privacy() {
   return (
