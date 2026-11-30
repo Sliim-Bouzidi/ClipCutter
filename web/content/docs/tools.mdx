@@ -90,6 +90,7 @@ The status of a cut started with `cut_clip`. It waits up to about 30 seconds for
     {
       "name": "the play",
       "download_url": "https://clip-cutter.app/api/files/9f8e.../01_the_play.mp4?exp=...&sig=...&dl=1",
+      "share_url": "https://clip-cutter.app/c/9f8e.../1",
       "duration": 50.0,
       "width": 1920,
       "height": 1080,
@@ -101,4 +102,4 @@ The status of a cut started with `cut_clip`. It waits up to about 30 seconds for
 }
 ```
 
-`status` is `queued` (with `queue_position`), `running`, `done`, or `error` (with `error`).
+`status` is `queued` (with `queue_position`), `running`, `done`, or `error` (with `error`). `download_url` is the MP4 itself; `share_url` is the clip's page on the site (watch, download, share), the link to give people. Both expire with the clip, after about an hour.

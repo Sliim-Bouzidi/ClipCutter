@@ -76,6 +76,8 @@ def test_status_gives_absolute_download_links(client):
         {"name": "Clip 1", "url": f"/api/files/{job_id}/01_a.mp4?exp=1&sig=x", "duration": 10}])
     out = call(client, "get_clip_status", {"clip_id": job_id})["structuredContent"]
     assert out["files"][0]["download_url"] == f"https://clip-cutter.test/api/files/{job_id}/01_a.mp4?exp=1&sig=x&dl=1"
+    # And the clip's page on the site, the link to share.
+    assert out["files"][0]["share_url"] == f"https://clip-cutter.test/c/{job_id}/1"
 
 
 def test_unknown_method(client):
