@@ -129,4 +129,10 @@ resource "azurerm_linux_virtual_machine" "vm" {
   }))
 
   depends_on = [azurerm_network_interface_security_group_association.nic_nsg]
+
+  lifecycle {
+    # cloud-init only runs on the first boot, and Azure never returns it, so an imported VM always "differs".
+    # Changing it would rebuild the VM for nothing: deploys (cd.yml) keep the running server up to date.
+    ignore_changes = [custom_data]
+  }
 }
