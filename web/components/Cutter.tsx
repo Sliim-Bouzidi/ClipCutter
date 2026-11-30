@@ -462,6 +462,7 @@ export default function Cutter() {
           end={pt(activeRow.end)}
           maxClip={limits?.max_clip_seconds ?? 180}
           fmt={ft}
+          parse={pt}
           clips={rows.map((r, i) => ({ id: r.id, label: r.name.trim() || `Clip ${i + 1}` }))}
           activeId={activeRow.id}
           onSelectClip={setActiveId}
@@ -526,9 +527,8 @@ export default function Cutter() {
               </div>
               {i === 0 && !row.preview && scrubber && (
                 <p className="text-xs text-zinc-500">
-                  Drag the green edges of the bar under the video, or pause the video on a moment and press{" "}
-                  <em>Use video time</em>. A selected edge moves 0.1 s with the arrow keys (1 s with Shift). You
-                  can also type the times here.
+                  Set the start and end under the video: type them or drag the two dots. <em>Preview</em> plays just
+                  that part.
                 </p>
               )}
               {i === 0 && !row.preview && !scrubber && (
