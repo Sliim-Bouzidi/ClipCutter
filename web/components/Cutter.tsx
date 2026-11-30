@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type Source } from "@/lib/api";
 import { cleanTimeInput, formatBytes, formatTime, parseTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
+import { ClipShareButton } from "./Share";
 import QuickClipMenu from "./QuickClipMenu";
 import Turnstile from "./Turnstile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
@@ -591,12 +592,13 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
   );
 }
 
-function OutputList({ outputs }: { outputs: Output[] }) {
+/** jobId: given once the job is done, adds a Share button (the clip's page is /c/<job>/<n>). */
+function OutputList({ outputs, jobId }: { outputs: Output[]; jobId?: string }) {
   return (
     <ul className="space-y-4">
-      {outputs.map((o) => (
+      {outputs.map((o, i) => (
         <li key={o.file} className="cc-pop space-y-2">
-          <ClipPlayer src={o.url} title={o.name} downloadHref={`${o.url}&dl=1`} />
+          <ClipPlayer src={o.url} title={o.name} poster={o.poster} downloadHref={`${o.url}&dl=1`} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm">
               <div className="font-medium">{o.name}</div>
@@ -604,7 +606,8 @@ function OutputList({ outputs }: { outputs: Output[] }) {
                 {o.height}p{Math.round(o.fps)} · {o.duration.toFixed(1)} s · {formatBytes(o.size)} · {o.has_audio ? "AAC audio" : "no audio"}
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {jobId && <ClipShareButton path={`/c/${jobId}/${i + 1}`} name={o.name} />}
               <SaveAsButton url={o.url} file={o.file} />
               <a className="btn-primary" href={`${o.url}&dl=1`} download={o.file.replace(/^\d+_/, "")}>Download MP4</a>
             </div>
@@ -631,7 +634,7 @@ function ResultCard({ result, onDismiss }: { result: Result; onDismiss: () => vo
           </button>
         </span>
       </div>
-      <OutputList outputs={result.outputs} />
+      <OutputList outputs={result.outputs} jobId={result.jobId} />
     </section>
   );
 }
