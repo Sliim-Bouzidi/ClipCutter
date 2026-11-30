@@ -116,7 +116,8 @@ function Expired() {
           <source srcSet="/mascot-sad@2x.webp" type="image/webp" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/mascot-sad@2x.png" alt="The Clip Cutter mascot, sad, holding a broken clip with a clock"
-            width={360} height={403} className="h-auto w-[min(300px,68vw)] drop-shadow-[0_24px_40px_rgba(0,0,0,0.65)]" />
+            width={360} height={403} draggable={false}
+            className="pointer-events-none h-auto w-[min(300px,68vw)] select-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.65)]" />
         </picture>
       </div>
 
