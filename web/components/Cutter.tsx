@@ -6,6 +6,8 @@ import { cleanTimeInput, formatBytes, formatTime, smartParseTime } from "@/lib/t
 import { ClipPlayer } from "./ClipPlayer";
 import { ClipShareButton } from "./Share";
 import { CutButton, LoadButton } from "./ActionButtons";
+import DoneToast from "./DoneToast";
+import { playChime, primeChime } from "@/lib/chime";
 import { CloseIcon, DownloadIcon, VideoFrameIcon } from "./solar/linear";
 import StoryButton from "./StoryButton";
 import VideoPicker, { type PickerMedia } from "./picker/VideoPicker";
@@ -333,9 +335,16 @@ export default function Cutter() {
   const scrubber = canPick && picking;
   const activeRow = rows.find((r) => r.id === activeId) ?? rows[0];
 
+  // "Your clip is ready" (with a ding) when a cut finishes: how many clips, or null when not shown.
+  const [doneToast, setDoneToast] = useState<number | null>(null);
+  const closeToast = useCallback(() => setDoneToast(null), []);
+  const yourClips = useRef<HTMLElement>(null);
+
   /** Sends one job and follows it; finished clips go into "Your clips". */
   async function submitJob(clips: unknown[], sigs: string[]) {
     if (!source) return;
+    // Still inside the click: the browser lets the page make the "ready" sound later.
+    primeChime();
     setJobError(null);
     setSubmitting(true);
     setJob(null);
@@ -352,6 +361,8 @@ export default function Cutter() {
           expiresAt: final.expires_at ?? Date.now() / 1000 + (limits?.file_ttl_seconds ?? 3600),
         }, ...rs.filter((r) => r.jobId !== job_id)]);
         setJob(null);
+        setDoneToast(final.outputs?.length || 1);
+        playChime();
       }
     } catch (err) {
       setJobError(err instanceof Error ? err.message : "Something went wrong.");
@@ -587,7 +598,7 @@ export default function Cutter() {
       {job && <JobView job={job} />}
 
       {results.length > 0 && (
-        <section className="space-y-3" aria-label="Your clips">
+        <section ref={yourClips} className="scroll-mt-6 space-y-3" aria-label="Your clips">
           <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
             <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">Your clips</h3>
             <span className="text-xs text-zinc-500">Kept until the links expire (about 1 hour)</span>
@@ -597,6 +608,13 @@ export default function Cutter() {
               onDismiss={() => setResults((rs) => rs.filter((x) => x.jobId !== r.jobId))} />
           ))}
         </section>
+      )}
+
+      {doneToast !== null && (
+        <DoneToast count={doneToast} onClose={closeToast} onView={() => {
+          yourClips.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          closeToast();
+        }} />
       )}
     </div>
   );
