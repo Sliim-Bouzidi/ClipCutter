@@ -63,7 +63,18 @@ export default function TimeField({ label, value, invalid, onCommit }: {
     <div className="space-y-1">
       <span className="block text-[10px] font-semibold tracking-[0.14em] text-zinc-500 uppercase">{label}</span>
       <div role="group" aria-label={label} onFocus={() => { editing.current = true; }} onBlur={done}
-        className={`flex h-11 items-center justify-center rounded-lg bg-white/[0.04] font-mono text-[15px] text-white ring-1 transition
+        onMouseDown={(e) => {
+          // A tap beside the digits (the parts are small for a finger): the nearest part.
+          if (e.target instanceof HTMLInputElement) return;
+          e.preventDefault();
+          const dist = (el: HTMLInputElement | null) => {
+            const r = el!.getBoundingClientRect();
+            return Math.abs(e.clientX - (r.left + r.right) / 2);
+          };
+          refs.current.reduce((a, b) => (dist(b) < dist(a) ? b : a))?.focus();
+        }}
+        // 16px on phones: iOS zooms the page when focusing a smaller input.
+        className={`flex h-11 cursor-text items-center justify-center rounded-lg bg-white/[0.04] font-mono text-base text-white ring-1 transition sm:text-[15px]
           tabular-nums focus-within:ring-brand/60 ${invalid ? "ring-red-500/60" : "ring-white/10"}`}>
         {parts.map((v, i) => (
           <span key={i} className="flex items-center">
