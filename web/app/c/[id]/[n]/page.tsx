@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ClipPlayer } from "@/components/ClipPlayer";
+import CutAgainButton from "@/components/CutAgainButton";
 import { ClipShareButton } from "@/components/Share";
 import type { Output } from "@/lib/api";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
@@ -127,18 +128,7 @@ function Expired() {
           Clips are deleted about an hour after they are made. Ask the sender for the file, or cut it again yourself.
         </p>
       </div>
-      {/* Scissors that snip now and then, and faster on hover, while a light sweep cuts across the button. */}
-      <Link href="/" className="btn-primary cc-rise cc-cut-button group/cut relative gap-2.5 overflow-hidden px-8 py-3 text-base
-        [animation-delay:240ms]">
-        <span aria-hidden className="cc-cut-sweep pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12
-          bg-gradient-to-r from-transparent via-white/60 to-transparent" />
-        <svg viewBox="0 0 24 24" className="cc-scissors relative size-5" fill="none" stroke="currentColor" strokeWidth="2.2"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <g className="cc-blade-a"><circle cx="6" cy="6" r="3" /><path d="M8.12 8.12 20 20" /></g>
-          <g className="cc-blade-b"><circle cx="6" cy="18" r="3" /><path d="M8.12 15.88 20 4" /></g>
-        </svg>
-        <span className="relative">Cut a clip</span>
-      </Link>
+      <CutAgainButton className="cc-rise [animation-delay:240ms]" />
     </div>
   );
 }
