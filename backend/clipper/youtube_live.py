@@ -2,9 +2,11 @@
 
 yt-dlp cannot download part of a YouTube stream while it is live ("This format cannot be partially
 downloaded"). YouTube's live HLS playlist, though, lists recent 5-second MPEG-TS segments with
-#EXT-X-PROGRAM-DATE-TIME timestamps. How far back it reaches depends on who asks: about an hour from a
-home connection, but only ~30 s from a datacenter IP using cookies (measured on the Azure server,
-2026-11-29, with every yt-dlp client). So:
+#EXT-X-PROGRAM-DATE-TIME timestamps. How far back the playlist lists depends on who asks: about an hour from
+a home connection, only ~30 s from a datacenter IP. But every segment's URL carries its sequence number
+(/sq/<n>/), and YouTube still serves older numbers for as long as it keeps the stream (its "DVR", up to ~12 h):
+the timestamps burned into a 24/7 stream's picture matched exactly 3 h and 11 h back, from home and from the
+Azure server (2026-11-30). So older segments are built from the oldest listed one (extend_back). So:
 
   stream clock (what the user types, 0 = stream start) --(stream_start epoch)--> wall-clock time
   --(segment timestamps)--> the segments covering the clip, downloaded and joined into one .ts
@@ -15,10 +17,12 @@ Anything older than the window is gone from the live playlist: the user is told 
 from __future__ import annotations
 
 import datetime as dt
+import math
 import os
 import re
 import subprocess
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Callable
@@ -29,6 +33,12 @@ from .config import settings
 USER_AGENT = "Mozilla/5.0 (compatible; ClipCutter)"
 _PDT_RE = re.compile(r"#EXT-X-PROGRAM-DATE-TIME:(\S+)")
 _INF_RE = re.compile(r"#EXTINF:([0-9.]+)")
+_SQ_RE = re.compile(r"/sq/(\d+)/")
+
+# How long YouTube keeps a live stream for rewinding: 12 hours at most.
+DVR_SECONDS = 12 * 3600
+# Tried in order when a stream is looked up: how far back it really goes (some keep less, or none).
+REACH_TRIES = (DVR_SECONDS - 300, 4 * 3600, 3600)
 
 
 class LiveWindowError(RuntimeError):
@@ -87,6 +97,46 @@ def pick(segments: list[Segment], start: float, end: float) -> list[Segment]:
     return [s for s in segments if s.end > start and s.start < end]
 
 
+def extend_back(segments: list[Segment], oldest: float) -> list[Segment]:
+    """The playlist's segments, preceded by older ones back to `oldest` (wall clock), by sequence number.
+
+    The oldest listed segment's URL has its sequence number; the ones before it are the same URL with a smaller
+    number, each one segment duration earlier. Unchanged if the URLs have no sequence number.
+    """
+    if not segments or segments[0].start <= oldest:
+        return segments
+    first = segments[0]
+    m = _SQ_RE.search(first.uri)
+    if not m or first.duration <= 0:
+        return segments
+    sq = int(m.group(1))
+    count = min(sq, math.ceil((first.start - oldest) / first.duration))
+    older = [Segment(first.uri.replace(f"/sq/{sq}/", f"/sq/{sq - k}/", 1), first.duration,
+                     first.start - k * first.duration) for k in range(count, 0, -1)]
+    return older + segments
+
+
+def reach(segments: list[Segment], stream_start: float, now: float) -> float:
+    """The oldest moment (wall clock) YouTube still serves for this stream: tries ~12 h, 4 h, 1 h back.
+
+    Falls back to what the playlist lists (a stream whose owner turned rewinding off, or URLs without
+    sequence numbers).
+    """
+    for age in REACH_TRIES:
+        oldest = max(stream_start, now - age)
+        if oldest >= segments[0].start:
+            break  # the playlist already reaches that far
+        older = extend_back(segments, oldest)
+        if older is segments:
+            break
+        try:
+            fetch(older[0].uri, timeout=15)
+            return older[0].start
+        except (urllib.error.URLError, OSError):
+            continue
+    return segments[0].start
+
+
 def _opener() -> urllib.request.OpenerDirector:
     handlers = []
     if settings.ytdlp_proxy:
@@ -118,7 +168,8 @@ def describe(info: dict) -> dict:
     return {
         "stream_start": stream_start,
         "position": max(0.0, now - stream_start),  # where the live stream is now, in its own clock
-        "window_start": max(0.0, segments[0].start - stream_start),  # earliest clip-able time now
+        # Earliest clip-able time now: what YouTube still serves, not just what the playlist lists.
+        "window_start": max(0.0, reach(segments, stream_start, now) - stream_start),
     }
 
 
@@ -144,7 +195,11 @@ def _write(segments: list[Segment], path: str, deadline: float, on_seconds, done
         for seg in segments:
             if time.monotonic() > deadline:
                 raise LiveWindowError("Timed out downloading the live stream.")
-            f.write(fetch(seg.uri))
+            try:
+                f.write(fetch(seg.uri))
+            except urllib.error.HTTPError as exc:
+                raise LiveWindowError("YouTube no longer has that part of the stream. Pick a later moment, "
+                                      "or clip it once the stream ends.") from exc
             done += seg.duration
             if on_seconds:
                 on_seconds(done)
@@ -158,7 +213,8 @@ def download(page_url: str, quality: str, stream_start: float, start: float, end
     Returns where the file starts, in the stream clock (a segment boundary at or before `start`).
     """
     urls = playlist_urls(page_url, quality)
-    segments = window(urls[0])
+    # Older than the playlist lists: build the segments back to the start (never past what YouTube keeps).
+    segments = extend_back(window(urls[0]), max(stream_start + start, time.time() - DVR_SECONDS))
     chosen = pick(segments, stream_start + start, stream_start + end)
     if not chosen:
         oldest = max(0.0, segments[0].start - stream_start) if segments else 0.0
@@ -174,7 +230,7 @@ def download(page_url: str, quality: str, stream_start: float, start: float, end
     # Progress: the video is ~90% of the bytes; report half the span per track so the bar stays monotonic.
     half = (lambda t: on_seconds(t / 2)) if on_seconds else None
     _write(chosen, video, deadline, half)
-    audio_chosen = pick(window(urls[1]), chosen[0].start, chosen[-1].end)
+    audio_chosen = pick(extend_back(window(urls[1]), chosen[0].start), chosen[0].start, chosen[-1].end)
     if not audio_chosen:
         raise LiveWindowError("The live stream's audio is missing for that time.")
     _write(audio_chosen, audio, deadline, (lambda t: on_seconds(span / 2 + t / 2)) if on_seconds else None)
