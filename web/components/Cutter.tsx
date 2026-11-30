@@ -5,6 +5,7 @@ import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type 
 import { cleanTimeInput, formatBytes, formatTime, parseTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
 import { ClipShareButton } from "./Share";
+import YouTubeScrubber from "./YouTubeScrubber";
 import QuickClipMenu from "./QuickClipMenu";
 import Turnstile from "./Turnstile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
@@ -45,6 +46,11 @@ function groupRows(rows: ClipRow[]): ClipRow[][] {
     }
   });
   return groups;
+}
+
+/** End minus start, to the millisecond: 324.6 - 144.6 is 180.00000000000003 in floating point, not over 3:00. */
+function clipLength(s: number, e: number): number {
+  return Math.round((e - s) * 1000) / 1000;
 }
 
 /** "1080p30" -> "1080p", "720p60" -> "720p60": the names YouTube shows. */
@@ -91,6 +97,10 @@ export default function Cutter() {
   const [token, setToken] = useState<string | null>(null);
   const [turnstileKey, setTurnstileKey] = useState(0);
   const flashTimers = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  /** The clip the YouTube range bar edits (its row is highlighted). */
+  const [activeId, setActiveId] = useState<number>(1);
+  /** Why YouTube's player can't be used for this video (embedding off...): Preview clip still works. */
+  const [embedError, setEmbedError] = useState<string | null>(null);
   /** Set when the user presses Cut: from then on every problem is shown, even untouched fields. */
   const [attempted, setAttempted] = useState(false);
 
@@ -147,6 +157,7 @@ export default function Cutter() {
         undefined, 800, 3 * 60_000);
       if (res.status === "error" || !res.result) throw new ApiError(res.error || "Couldn't read this link.", 400);
       setSource(res.result);
+      setEmbedError(null);
       setQuality(res.result.qualities[0] || "1080p60");
       setRows((r) => r.map((row) => ({ ...row, preview: undefined })));
     } catch (err) {
@@ -262,9 +273,9 @@ export default function Cutter() {
     if (!r.end.trim()) return show("end") ? { field: "end", msg: "Add an end time." } : null;
     if (e === null) return show("end") ? { field: "end", msg: "Can't read this end time. Try h:mm:ss, e.g. 1:02:33." } : null;
     if (e <= s) return show("end") ? { field: "end", msg: "The clip needs some length: the end is the same as the start." } : null;
-    if (limits && e - s > limits.max_clip_seconds)
+    if (limits && clipLength(s, e) > limits.max_clip_seconds)
       return show("end") || show("start")
-        ? { field: "row", msg: `This clip is ${formatTime(e - s)} long; the maximum is ${formatTime(limits.max_clip_seconds)} per clip.` }
+        ? { field: "row", msg: `This clip is ${formatTime(clipLength(s, e))} long; the maximum is ${formatTime(limits.max_clip_seconds)} per clip.` }
         : null;
     return null;
   }
@@ -278,7 +289,7 @@ export default function Cutter() {
   const rowDone = new Set(groups.flatMap((g, gi) => (groupDone[gi] ? g.map((r) => r.id) : [])));
   const total = pendingGroups.flat().reduce((acc, r) => {
     const s = smartParseTime(r.start), e = smartParseTime(r.end);
-    return s !== null && e !== null && e > s ? acc + (e - s) : acc;
+    return s !== null && e !== null && e > s ? acc + clipLength(s, e) : acc;
   }, 0);
   const totalTooLong = !!limits && total > limits.max_job_total_seconds;
   const needsCaptcha = !!config?.turnstile_site_key;
@@ -293,6 +304,21 @@ export default function Cutter() {
   // YouTube live: how many seconds back it reaches right now (null = no such limit).
   const liveWindow = earliestStart !== null && videoLength ? videoLength - (earliestStart - 10) : null;
   const quickOk = !!source && source.seekable && !submitting && !busyJob && (!needsCaptcha || !!token);
+
+  // YouTube: times are picked on YouTube's own player with a range bar (other sites: typed + Preview clip).
+  const scrubber = !!source?.video_id && source.site === "youtube" && source.seekable && !embedError && !!videoLength;
+  const activeRow = rows.find((r) => r.id === activeId) ?? rows[0];
+  // Give the first clip a starting range so there are handles to drag: the first 30 s of a video, or for a
+  // live stream the 30 s before where it is now.
+  useEffect(() => {
+    if (!source?.video_id || !source.seekable || !source.duration) return;
+    const len = source.duration;
+    const [s, e] = source.is_live ? [Math.max(source.live_window_start ?? 0, len - 30), len] : [0, Math.min(30, len)];
+    setRows((rs) => rs.map((r, i) => (i === 0 && !r.start.trim() && !r.end.trim()
+      ? { ...r, start: formatTime(Math.floor(s)), end: formatTime(Math.floor(e)) } : r)));
+    // Only when a new video is loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source?.source_id]);
 
   /** Sends one job and follows it; finished clips go into "Your clips". */
   async function submitJob(clips: unknown[], sigs: string[]) {
@@ -419,6 +445,28 @@ export default function Cutter() {
         </section>
       )}
 
+      {scrubber && source?.video_id && videoLength && (
+        <YouTubeScrubber
+          videoId={source.video_id}
+          length={videoLength}
+          live={!!source.youtube_live}
+          streamStart={source.stream_start ?? null}
+          earliest={earliestStart}
+          start={smartParseTime(activeRow.start)}
+          end={smartParseTime(activeRow.end)}
+          maxClip={limits?.max_clip_seconds ?? 180}
+          clips={rows.map((r, i) => ({ id: r.id, label: r.name.trim() || `Clip ${i + 1}` }))}
+          activeId={activeRow.id}
+          onSelectClip={setActiveId}
+          onChange={({ start, end }) => update(activeRow.id, {
+            ...(start !== undefined && { start: formatTime(start) }),
+            ...(end !== undefined && { end: formatTime(end) }),
+          })}
+          onUnavailable={setEmbedError}
+        />
+      )}
+      {embedError && source?.seekable && <Alert kind="info">{embedError}</Alert>}
+
       {source?.seekable && (
         <section className="space-y-3">
           <div className="flex items-end justify-between">
@@ -430,7 +478,9 @@ export default function Cutter() {
             )}
           </div>
           {rows.map((row, i) => (
-            <div key={row.id} className="card cc-rise space-y-3">
+            <div key={row.id} onFocusCapture={() => setActiveId(row.id)} onPointerDownCapture={() => setActiveId(row.id)}
+              className={`card cc-rise space-y-3 transition-[border-color,box-shadow] ${scrubber && row.id === activeRow.id && rows.length > 1
+                ? "border-brand/40 shadow-[0_0_0_1px_rgba(31,230,90,0.25)]" : ""}`}>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_8rem_8rem_auto]">
                 <input className="input col-span-2 sm:col-span-1" value={row.name} maxLength={60}
                   onChange={(e) => update(row.id, { name: e.target.value })} aria-label="Clip name" placeholder="Name" />
@@ -470,7 +520,13 @@ export default function Cutter() {
                   </label>
                 )}
               </div>
-              {i === 0 && !row.preview && (
+              {i === 0 && !row.preview && scrubber && (
+                <p className="text-xs text-zinc-500">
+                  Drag the green handles under the video (or press <em>Set start</em> / <em>Set end</em> while it
+                  plays). Arrow keys move a selected handle by 0.1 s, Shift+arrow by 1 s. Times can also be typed here.
+                </p>
+              )}
+              {i === 0 && !row.preview && !scrubber && (
                 <p className="text-xs text-zinc-500">
                   Type rough times (h:mm:ss), then press <em>Preview clip</em> to watch it with 8 s extra on each
                   side. Play or drag to the exact moment and press <em>Set start here</em> or <em>Set end here</em>.

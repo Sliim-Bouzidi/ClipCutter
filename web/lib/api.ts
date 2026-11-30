@@ -95,6 +95,10 @@ export type Source = {
   youtube_live?: boolean;
   /** Earliest clip-able time at lookup, in the stream's clock (moves forward with the window). */
   live_window_start?: number | null;
+  /** YouTube, still live: when the stream started (epoch seconds), the origin of its clip clock. */
+  stream_start?: number | null;
+  /** YouTube: the video id, to pick times in YouTube's embedded player. */
+  video_id?: string | null;
   notice: string | null;
 };
 

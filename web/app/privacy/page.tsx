@@ -35,6 +35,11 @@ export default function Privacy() {
           <strong>Third-party sites.</strong> Our server contacts Kick, Twitch or YouTube to fetch the parts you ask
           for. Thumbnails are loaded from those sites by your browser.
         </li>
+        <li>
+          <strong>YouTube player.</strong> For YouTube links, the video plays in YouTube&apos;s own embedded player
+          (from youtube-nocookie.com, YouTube&apos;s privacy-enhanced mode) so you can pick the moment. YouTube&apos;s
+          privacy policy applies to that player.
+        </li>
       </ul>
       <p className="mt-4">Questions: <ContactEmail />.</p>
     </article>

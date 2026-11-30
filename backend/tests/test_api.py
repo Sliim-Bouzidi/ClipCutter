@@ -36,6 +36,13 @@ def test_length_limit(client):
     assert r.status_code == 400 and "at most" in r.json()["detail"]
 
 
+def test_clip_of_exactly_the_maximum_is_accepted_despite_float_rounding(client):
+    # With the default 180 s: 324.6 - 144.6 is 180.00000000000003 in floating point, still exactly 3:00.
+    body, h = job([{"name": "max", "start": "144.6", "end": f"{144.6 + settings.max_clip_seconds:.1f}"}])
+    r = client.post("/api/jobs", json=body, headers=h)
+    assert r.status_code == 200, r.text
+
+
 def test_total_limit(client):
     n = settings.max_job_total_seconds // settings.max_clip_seconds + 1
     clips = [{"start": i * 1000, "end": i * 1000 + settings.max_clip_seconds} for i in range(n)]

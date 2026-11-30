@@ -205,6 +205,8 @@ class SourceInfo:
     youtube_live: bool = False
     stream_start: float | None = None  # epoch seconds
     live_window_start: float | None = None  # earliest clip-able time at lookup (moves forward)
+    # YouTube's video id: the page plays the video in YouTube's own embedded player to pick times.
+    video_id: str | None = None
 
     def to_dict(self) -> dict:
         return self.__dict__.copy()
@@ -322,6 +324,7 @@ def _info_to_source(parsed: ParsedUrl, info: dict, url: str, notice: str | None 
         uploader=info.get("uploader") or info.get("channel"),
         qualities=quality_list(info.get("formats") or []),
         notice=notice,
+        video_id=str(info["id"]) if parsed.site == "youtube" and info.get("id") else None,
     )
 
 

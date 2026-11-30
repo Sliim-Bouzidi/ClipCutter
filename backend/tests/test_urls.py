@@ -59,3 +59,12 @@ def test_never_starts_with_dash():
     # Canonical URLs are always absolute https URLs, so they can't be read as yt-dlp options.
     for raw in ["kick.com/xqc", "youtu.be/dQw4w9WgXcQ", "twitch.tv/videos/1"]:
         assert parse_url(raw).url.startswith("https://")
+
+
+def test_probe_result_carries_the_youtube_video_id_for_the_embedded_player():
+    from clipper.ytdlp import _info_to_source
+
+    yt = _info_to_source(parse_url("https://youtu.be/jNQXAC9IVRw"), {"id": "jNQXAC9IVRw", "title": "t"}, "u")
+    assert yt.video_id == "jNQXAC9IVRw"
+    twitch = _info_to_source(parse_url("https://www.twitch.tv/videos/123456"), {"id": "v123456", "title": "t"}, "u")
+    assert twitch.video_id is None

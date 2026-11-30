@@ -230,7 +230,8 @@ def validate_clips(clips: list[ClipIn], duration: float | None) -> list[dict]:
             raise HTTPException(400, f"{label}: {exc}") from exc
         if end <= start:
             raise HTTPException(400, f"{label}: end must be after start.")
-        length = end - start
+        # Rounded to the millisecond: 324.6 - 144.6 is 180.00000000000003 in floating point, which is 3:00, not more.
+        length = round(end - start, 3)
         if length < 0.5:
             raise HTTPException(400, f"{label}: clip is too short.")
         if length > settings.max_clip_seconds:
