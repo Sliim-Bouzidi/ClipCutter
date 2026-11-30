@@ -5,7 +5,7 @@ import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type 
 import { cleanTimeInput, formatBytes, formatTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
 import { ClipShareButton } from "./Share";
-import StoryButton, { DownloadIcon, ScissorsIcon, SearchIcon } from "./StoryButton";
+import { CutButton, DownloadButton, LoadButton } from "./ActionButtons";
 import VideoPicker, { type PickerMedia } from "./picker/VideoPicker";
 import QuickClipMenu from "./QuickClipMenu";
 import Turnstile from "./Turnstile";
@@ -395,14 +395,8 @@ export default function Cutter() {
           spellCheck={false}
           aria-label="Video link"
         />
-        <StoryButton type="submit" disabled={probing || !url.trim()} busy={probing} className="w-full sm:w-40"
-          hoverLabel="Let's see" icon={<SearchIcon />}
-          label={probing ? (
-            <span className="flex items-center gap-2">
-              <span className="size-3.5 animate-spin rounded-full border-2 border-black/25 border-t-black" aria-hidden />
-              Checking…
-            </span>
-          ) : "Load"} />
+        <LoadButton busy={probing} disabled={probing || !url.trim()}
+          className="py-3.5 text-base sm:w-36 sm:py-2.5 sm:text-sm" />
       </form>
       {probeError && <Alert kind="error">{probeError}</Alert>}
 
@@ -588,10 +582,8 @@ export default function Cutter() {
             <Turnstile key={turnstileKey} siteKey={config.turnstile_site_key} onToken={setToken} />
           )}
 
-          <StoryButton size="lg" className="w-full" disabled={!canCut} busy={submitting || !!busyJob} onClick={onCut}
-            label={submitting ? "Submitting…" : busyJob ? "Working…" : cutLabel}
-            hoverLabel={pendingGroups.length > 1 ? `Snip all ${pendingGroups.length}` : "Snip it"}
-            icon={<ScissorsIcon />} bubble="Snip!" />
+          <CutButton disabled={!canCut} busy={submitting || !!busyJob} onClick={onCut}
+            label={submitting ? "Submitting…" : busyJob ? "Working…" : cutLabel} />
           {jobError && <Alert kind="error">{jobError}</Alert>}
         </section>
       )}
@@ -700,8 +692,7 @@ function OutputList({ outputs, jobId }: { outputs: Output[]; jobId?: string }) {
             <div className="flex flex-wrap gap-2">
               {jobId && <ClipShareButton path={`/c/${jobId}/${i + 1}`} name={o.name} />}
               <SaveAsButton url={o.url} file={o.file} />
-              <StoryButton href={`${o.url}&dl=1`} download={o.file.replace(/^\d+_/, "")} label="Download MP4"
-                hoverLabel="Save it" icon={<DownloadIcon />} />
+              <DownloadButton href={`${o.url}&dl=1`} download={o.file.replace(/^\d+_/, "")} label="Download MP4" />
             </div>
           </div>
         </li>

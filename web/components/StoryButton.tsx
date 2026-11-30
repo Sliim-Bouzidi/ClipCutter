@@ -40,11 +40,11 @@ export default function StoryButton(props: AsButton | AsLink) {
   const still = busy || (props.href === undefined && props.disabled);
 
   const classes = `cc-story cc-story-${variant} cc-story-${size} ${still ? "cc-story-still" : ""} group relative inline-flex items-center
-    rounded-full font-semibold outline-none ring-1 focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed
+    rounded-lg font-semibold outline-none ring-1 focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed
     disabled:opacity-40 ${className}`;
   const inner = (
     <>
-      <span aria-hidden className="cc-story-fill absolute inset-0 rounded-full" />
+      <span aria-hidden className="cc-story-fill absolute inset-0 rounded-lg" />
       <span className="relative grid min-w-0 flex-1 overflow-hidden py-1 pr-4 text-left">
         <span className="cc-story-out col-start-1 row-start-1 truncate">{label}</span>
         <span aria-hidden className="cc-story-in col-start-1 row-start-1 truncate">{hoverLabel}</span>
