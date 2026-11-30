@@ -15,8 +15,8 @@ resource "azurerm_user_assigned_identity" "github" {
 
 resource "azurerm_federated_identity_credential" "github" {
   for_each = {
-    main         = "repo:${var.github_repo}:ref:refs/heads/main"
-    pull-request = "repo:${var.github_repo}:pull_request"
+    main         = "${var.github_oidc_subject_prefix}:ref:refs/heads/main"
+    pull-request = "${var.github_oidc_subject_prefix}:pull_request"
   }
   name      = "github-${each.key}"
   parent_id = azurerm_user_assigned_identity.github.id
