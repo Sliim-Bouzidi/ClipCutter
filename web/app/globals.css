@@ -234,13 +234,6 @@ body {
 .cc-range input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(31, 230, 90, 0.35); }
 .cc-range input.cc-range-red::-webkit-slider-thumb { background: #ef4444; box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.6); }
 .cc-range input.cc-range-red::-moz-range-thumb { background: #ef4444; }
-/* Dots very close together (a short clip on a long video): side by side instead of on top of each other.
-   `translate` (not transform) so the hover/press growth still applies. */
-.cc-range[data-close] input.cc-thumb-start::-webkit-slider-thumb { translate: -10px 0; }
-.cc-range[data-close] input.cc-thumb-end::-webkit-slider-thumb { translate: 10px 0; }
-.cc-range[data-close] input.cc-thumb-start::-moz-range-thumb { translate: -8px 0; }
-.cc-range[data-close] input.cc-thumb-end::-moz-range-thumb { translate: 8px 0; }
-
 /* Touch screens: bigger dots, for a finger. */
 @media (pointer: coarse) {
   .cc-range input[type="range"]::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -3px; }

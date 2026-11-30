@@ -92,15 +92,6 @@ export default function VideoPicker({
   // component re-renders, and the video stays put; the clip's times (and the rest of the page) update, and the
   // video shows the frame, when the dot is let go.
   const [moving, setMoving] = useState<{ edge: Edge; start: number; end: number } | null>(null);
-  const track = useRef<HTMLDivElement>(null);
-  const [trackWidth, setTrackWidth] = useState(600);
-  useEffect(() => {
-    const el = track.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setTrackWidth(entry.contentRect.width));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   const s = moving ? moving.start : start;
   const e = moving ? moving.end : end;
   const ms = (t: number) => Math.round(t * 1000);
@@ -158,9 +149,6 @@ export default function VideoPicker({
   const tooLong = lenNow > maxClip;
   const [lenWhole, lenFrac = "0"] = formatTime(round(lenNow)).split(".");
   const pct = (t: number) => ((Math.min(hi, Math.max(lo, t)) - lo) / (hi - lo)) * 100;
-  // When the two dots are closer than a dot's width (a short clip on a long video), they are drawn side by side,
-  // start to the left and end to the right, so both stay visible and can be grabbed.
-  const close = hasClip && (Math.abs(pct(e!) - pct(s!)) / 100) * trackWidth < 22;
   const events = { onReady: setPlayer, onUnavailable };
 
   return (
@@ -207,7 +195,7 @@ export default function VideoPicker({
       </div>
 
       {/* Two dots on one thin line. */}
-      <div ref={track} className="cc-range relative h-5" data-close={close || undefined}>
+      <div className="cc-range relative h-5">
         <div aria-hidden className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/10" />
         {hasClip && (
           <div aria-hidden className={`absolute top-1/2 h-1 -translate-y-1/2 rounded-full ${tooLong ? "bg-red-500" : "bg-brand"}`}
@@ -221,7 +209,7 @@ export default function VideoPicker({
               min={ms(lo)} max={ms(hi)} step={100} value={ms(t ?? (edge === "start" ? lo : hi))}
               onChange={(ev) => slide(edge, Number(ev.target.value))}
               onPointerUp={letGo} onKeyUp={letGo} onBlur={letGo}
-              className={`${edge === "start" ? "cc-thumb-start" : "cc-thumb-end"} ${tooLong ? "cc-range-red" : ""}`} />
+              className={tooLong ? "cc-range-red" : undefined} />
           );
         })}
       </div>
