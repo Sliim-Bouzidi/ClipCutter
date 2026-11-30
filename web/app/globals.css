@@ -55,36 +55,54 @@ body {
 @keyframes cc-shimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
 @keyframes cc-pop { 0% { opacity: 0; transform: scale(0.96); } 60% { opacity: 1; transform: scale(1.01); } 100% { transform: none; } }
 
-/* "Cut a clip" (expired-clip page, CutAgainButton): on hover the green dot floods the button, the label falls
-   out while the new one drops in, the dot turns into a black knob with scissors, and "Snip!" pops by the
-   cursor. Transitions only, so leaving reverses from wherever it is. */
-.cc-again { --ease: cubic-bezier(0.65, 0, 0.35, 1); --spring: cubic-bezier(0.34, 1.56, 0.64, 1); isolation: isolate; }
-.cc-again-fill {
-  /* A circle the size of the dot, at the dot (right side), that grows over the whole pill. */
-  clip-path: circle(5px at calc(100% - 28px) 50%);
+/* StoryButton: on hover the dot floods the pill with the other colour, the label falls out while the new one
+   drops in, the dot turns into a knob with an icon, and (optionally) a bubble pops by the cursor. Transitions
+   only, so leaving reverses from wherever it is. Colours by variant, sizes set where the dot sits. */
+.cc-story {
+  --ease: cubic-bezier(0.65, 0, 0.35, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  isolation: isolate;
+  background: var(--story-bg);
+  color: var(--story-fg);
+  transition: transform 0.15s ease;
+}
+.cc-story-brand {
+  --story-bg: var(--color-brand); --story-fg: #000; --story-fill: #0b0b0b; --story-fg-hover: #fff;
+  --story-dot: #000; --story-knob: var(--color-brand); --story-knob-fg: #000;
+  --tw-ring-color: rgba(31, 230, 90, 0.5);
+}
+.cc-story-dark {
+  --story-bg: #111; --story-fg: #fff; --story-fill: var(--color-brand); --story-fg-hover: #000;
+  --story-dot: var(--color-brand); --story-knob: #000; --story-knob-fg: var(--color-brand);
+  --tw-ring-color: rgba(255, 255, 255, 0.1);
+}
+.cc-story-md { height: 2.75rem; padding: 0 0.375rem 0 1.25rem; font-size: 0.875rem; --knob: 2rem; --dot-x: calc(100% - 0.375rem - 1rem); }
+.cc-story-lg { height: 3.5rem; padding: 0 0.5rem 0 1.75rem; font-size: 1rem; --knob: 2.5rem; --dot-x: calc(100% - 0.5rem - 1.25rem); }
+.cc-story-slot, .cc-story-knob { width: var(--knob); height: var(--knob); }
+.cc-story-dot { width: 0.6rem; height: 0.6rem; background: var(--story-dot); transition: transform 0.35s var(--ease), opacity 0.2s ease; }
+.cc-story-knob { background: var(--story-knob); color: var(--story-knob-fg); transform: scale(0); transition: transform 0.45s var(--spring); }
+.cc-story-icon { width: 55%; height: 55%; transform: rotate(-120deg); transition: transform 0.6s var(--spring); }
+.cc-story-icon > svg { width: 100%; height: 100%; }
+.cc-story-fill {
+  background: var(--story-fill);
+  clip-path: circle(5px at var(--dot-x) 50%); /* the dot's size and place, growing over the pill */
   transition: clip-path 0.55s var(--ease);
 }
-.cc-again:hover .cc-again-fill, .cc-again:focus-visible .cc-again-fill { clip-path: circle(150% at calc(100% - 28px) 50%); }
-.cc-again-out, .cc-again-in { transition: transform 0.5s var(--ease), opacity 0.35s ease; transform-origin: left center; }
-.cc-again-in { transform: translateY(-130%) rotate(-7deg); opacity: 0; }
-.cc-again:hover .cc-again-out, .cc-again:focus-visible .cc-again-out {
-  transform: translateY(130%) rotate(6deg); opacity: 0;
-}
-.cc-again:hover .cc-again-in, .cc-again:focus-visible .cc-again-in {
-  transform: none; opacity: 1; transition-delay: 0.12s;
-}
-.cc-again-dot { transition: transform 0.35s var(--ease), opacity 0.2s ease; }
-.cc-again:hover .cc-again-dot, .cc-again:focus-visible .cc-again-dot { transform: scale(3); opacity: 0; }
-.cc-again-knob { transform: scale(0); transition: transform 0.45s var(--spring) 0s; }
-.cc-again:hover .cc-again-knob, .cc-again:focus-visible .cc-again-knob { transform: scale(1); transition-delay: 0.22s; }
-.cc-again-scissors { transform: rotate(-120deg); transition: transform 0.6s var(--spring); }
-.cc-again:hover .cc-again-scissors, .cc-again:focus-visible .cc-again-scissors { transform: rotate(0); transition-delay: 0.28s; }
-.cc-again-bubble {
-  opacity: 0; transform: translate(-6px, -6px) scale(0.6); transform-origin: top left;
-  transition: opacity 0.2s ease, transform 0.35s var(--spring);
-}
-.cc-again:hover .cc-again-bubble { opacity: 1; transform: none; transition-delay: 0.3s; }
-.cc-again:active .cc-again-knob { transform: scale(0.9); }
+.cc-story-out, .cc-story-in { transition: transform 0.5s var(--ease), opacity 0.35s ease; transform-origin: left center; }
+.cc-story-in { color: var(--story-fg-hover); transform: translateY(-130%) rotate(-7deg); opacity: 0; }
+.cc-story-bubble { opacity: 0; transform: translate(-6px, -6px) scale(0.6); transform-origin: top left;
+  transition: opacity 0.2s ease, transform 0.35s var(--spring); }
+
+.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-fill { clip-path: circle(150% at var(--dot-x) 50%); }
+.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-out { transform: translateY(130%) rotate(6deg); opacity: 0; }
+.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-in { transform: none; opacity: 1; transition-delay: 0.12s; }
+.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-dot { transform: scale(3); opacity: 0; }
+.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-knob { transform: scale(1); transition-delay: 0.22s; }
+.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-icon { transform: rotate(0); transition-delay: 0.28s; }
+.cc-story:not(.cc-story-still):hover .cc-story-bubble { opacity: 1; transform: none; transition-delay: 0.3s; }
+.cc-story:not(.cc-story-still):active { transform: scale(0.98); }
+/* Busy or disabled: the dot just breathes (busy) or rests. */
+.cc-story-still .cc-story-dot { opacity: 0.5; }
 
 /* Platform glows on the landing backdrop: the picture never moves, only the light breathes. */
 .cc-brand-glow { animation: cc-brand-glow 4s ease-in-out infinite; }
@@ -156,6 +174,6 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .cc-brand-glow, .cc-rise, .cc-pop, .cc-shimmer { animation: none; }
-  .cc-again *, .cc-again { transition-duration: 0s !important; transition-delay: 0s !important; }
+  .cc-story *, .cc-story { transition-duration: 0s !important; transition-delay: 0s !important; }
   .cc-faq::details-content, .cc-faq-icon { transition: none; }
 }
