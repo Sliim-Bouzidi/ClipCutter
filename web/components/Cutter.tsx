@@ -409,7 +409,24 @@ export default function Cutter() {
       {probeError && <Alert kind="error">{probeError}</Alert>}
 
       {source && (
-        <section className="card cc-rise flex flex-col gap-4 sm:flex-row">
+        <section className="card cc-rise relative flex flex-col gap-4 sm:flex-row">
+          {canPick && (
+            // Optional: watch the video here and pick the times on it. Typing them stays the default.
+            <button type="button" onClick={() => setPicking((p) => !p)} aria-pressed={picking}
+              aria-label={picking ? "Hide the video" : "Pick the times on the video"}
+              className={`group absolute top-3 right-3 z-10 grid size-8 place-items-center rounded-lg ring-1 transition ${picking
+                ? "bg-brand text-black ring-brand" : "bg-black/40 text-zinc-300 ring-white/15 hover:text-white hover:ring-brand/60"}`}>
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+                <path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor" stroke="none" />
+              </svg>
+              <span className="pointer-events-none absolute top-full right-0 mt-1.5 rounded-md bg-zinc-800 px-2 py-1 text-[11px]
+                whitespace-nowrap text-zinc-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                {picking ? "Hide video" : "Pick on video"}
+              </span>
+            </button>
+          )}
           {source.thumbnail ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={source.thumbnail} alt="" className="aspect-video w-full rounded-lg object-cover sm:w-64" referrerPolicy="no-referrer" />
@@ -419,7 +436,7 @@ export default function Cutter() {
             </div>
           )}
           <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className={`flex flex-wrap items-center gap-2 text-xs ${canPick ? "pr-10" : ""}`}>
               <span className="pill">{SITE_LABEL[source.site]}</span>
               {source.is_live ? <span className="pill inline-flex items-center gap-1.5 bg-red-600/90 text-white"><span className="size-1.5 rounded-full bg-white" aria-hidden />LIVE</span>
                 : <span className="pill">Not live</span>}
@@ -458,19 +475,6 @@ export default function Cutter() {
                   ))}
                 </SelectContent>
               </Select>
-              {canPick && (
-                <button type="button" onClick={() => setPicking((p) => !p)} aria-pressed={picking}
-                  title={picking ? "Hide the video and type the times" : "Watch the video here and pick the start and end on it"}
-                  className={`ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ring-1 transition ${picking
-                    ? "bg-brand text-black ring-brand" : "text-zinc-200 ring-white/15 hover:bg-white/5 hover:ring-brand/50"}`}>
-                  <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2"
-                    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
-                    <path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor" stroke="none" />
-                  </svg>
-                  {picking ? "Hide video" : "Pick on video"}
-                </button>
-              )}
             </div>
             {source.notice && <Alert kind={source.seekable ? "info" : "error"}>{source.notice}</Alert>}
           </div>
