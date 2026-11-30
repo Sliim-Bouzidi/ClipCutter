@@ -20,6 +20,8 @@ type Common = {
   /** A word that pops by the cursor ("Snip!"), with the logo. */
   bubble?: string;
   variant?: "brand" | "dark";
+  /** A full pill instead of the app's rounded corners (the expired-clip page). */
+  pill?: boolean;
   size?: "md" | "lg";
   /** Busy (loading): shown as is, no story. */
   busy?: boolean;
@@ -30,7 +32,8 @@ type AsButton = Common & { href?: undefined; type?: "button" | "submit"; disable
 type AsLink = Common & { href: string; download?: string; internal?: boolean };
 
 export default function StoryButton(props: AsButton | AsLink) {
-  const { label, hoverLabel, icon, bubble, variant = "brand", size = "md", busy, className = "", title } = props;
+  const { label, hoverLabel, icon, bubble, variant = "brand", size = "md", pill, busy, className = "", title } = props;
+  const radius = pill ? "rounded-full" : "rounded-lg";
   const ref = useRef<HTMLElement>(null);
   const [at, setAt] = useState({ x: 0, y: 0 });
   const follow = bubble ? (e: React.PointerEvent) => {
@@ -40,11 +43,11 @@ export default function StoryButton(props: AsButton | AsLink) {
   const still = busy || (props.href === undefined && props.disabled);
 
   const classes = `cc-story cc-story-${variant} cc-story-${size} ${still ? "cc-story-still" : ""} group relative inline-flex items-center
-    rounded-lg font-semibold outline-none ring-1 focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed
+    ${radius} font-semibold outline-none ring-1 focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed
     disabled:opacity-40 ${className}`;
   const inner = (
     <>
-      <span aria-hidden className="cc-story-fill absolute inset-0 rounded-lg" />
+      <span aria-hidden className={`cc-story-fill absolute inset-0 ${radius}`} />
       <span className="relative grid min-w-0 flex-1 overflow-hidden py-1 pr-4 text-left">
         <span className="cc-story-out col-start-1 row-start-1 truncate">{label}</span>
         <span aria-hidden className="cc-story-in col-start-1 row-start-1 truncate">{hoverLabel}</span>
