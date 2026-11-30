@@ -1,4 +1,4 @@
 {
   "title": "Docs",
-  "pages": ["index", "mcp", "tools", "limits"]
+  "pages": ["index", "mcp", "tools", "limits", "architecture"]
 }
