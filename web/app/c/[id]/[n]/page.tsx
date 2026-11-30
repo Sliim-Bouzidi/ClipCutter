@@ -106,7 +106,7 @@ function Expired() {
     <div className="flex min-h-[calc(100svh-11rem)] flex-col items-center justify-center gap-5 overflow-x-clip py-6 text-center">
       {/* The landing artwork, blurred and dimmed, behind the whole page. */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -inset-10 scale-110 bg-cover bg-center opacity-60 blur-2xl brightness-[0.45] saturate-[0.6]"
+        <div className="absolute -inset-10 scale-110 bg-cover bg-center opacity-60 blur-2xl brightness-[0.45] saturate-[0.6] [will-change:transform]"
           style={{
             backgroundImage:
               'image-set(url("/landing-bg@2x.avif") type("image/avif"), url("/landing-bg@2x.jpg") type("image/jpeg"))',
