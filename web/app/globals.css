@@ -234,6 +234,13 @@ body {
 .cc-range input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(31, 230, 90, 0.35); }
 .cc-range input.cc-range-red::-webkit-slider-thumb { background: #ef4444; box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.6); }
 .cc-range input.cc-range-red::-moz-range-thumb { background: #ef4444; }
+/* The overview line (long videos): the whole track can be tapped (jump the clip there); a small green mark. */
+.cc-range-overview input[type="range"] { pointer-events: auto; cursor: pointer; }
+.cc-range-overview input[type="range"]::-webkit-slider-thumb {
+  width: 12px; height: 16px; margin-top: 0; border-radius: 4px; border-width: 2px;
+}
+.cc-range-overview input[type="range"]::-moz-range-thumb { width: 8px; height: 12px; border-radius: 4px; border-width: 2px; }
+
 /* Touch screens: bigger dots, for a finger. */
 @media (pointer: coarse) {
   .cc-range input[type="range"]::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -3px; }
