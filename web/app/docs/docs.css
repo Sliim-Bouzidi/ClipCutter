@@ -23,3 +23,45 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
+
+/* ---------- Content, in the spirit of shadcn/ui's docs: flat grey cards, white text, pill tabs ---------- */
+.docs-prose { color: #c9ccd3; font-size: 15px; line-height: 1.75; }
+.docs-prose :where(h2, h3) { color: #fff; font-weight: 600; letter-spacing: -0.01em; scroll-margin-top: 5.5rem; }
+.docs-prose :where(h2) { margin-top: 3rem; font-size: 1.5rem; }
+.docs-prose :where(a):not(:where([class~="not-prose"] *)) {
+  color: #fff; font-weight: 500; text-decoration: underline; text-underline-offset: 4px;
+  text-decoration-color: rgb(31 230 90 / 0.55); transition: text-decoration-color 0.2s;
+}
+.docs-prose :where(a):hover { text-decoration-color: #1fe65a; }
+.docs-prose :where(h1, h2, h3, h4) a { color: inherit; font-weight: inherit; text-decoration: none; }
+.docs-prose :where(:not(pre) > code) {
+  border: 0; border-radius: 6px; background: rgb(255 255 255 / 0.08); color: #e7e9ee;
+  padding: 0.15em 0.4em; font-size: 0.85em;
+}
+.docs-prose :where(th, td) { border-color: rgb(255 255 255 / 0.08); }
+
+/* Code blocks: one flat card, title row without a rule. */
+.docs-prose figure.shiki { border: 0; border-radius: 14px; background: #111; }
+.docs-prose figure.shiki > div:first-child:not(:last-child) {
+  border-bottom: 0; height: 2.75rem; font-family: var(--font-geist-mono); font-size: 13px; color: #8a8f98;
+}
+.docs-prose figure.shiki > div:last-child { font-size: 14px; padding-block: 1rem; }
+
+/* Tabs: pills on the same card as the code. */
+.docs-prose [role="tablist"] { padding: 0.75rem 0.75rem 0; gap: 0.25rem; }
+.docs-prose div:has(> [role="tablist"]) { border: 0; border-radius: 14px; background: #111; }
+.docs-prose [role="tab"] {
+  border: 0; border-radius: 8px; padding: 0.3rem 0.7rem; font-size: 13px; color: #8a8f98;
+}
+.docs-prose [role="tab"]:hover { color: #fff; }
+.docs-prose [role="tab"][data-state="active"] { background: rgb(255 255 255 / 0.08); color: #fff; }
+.docs-prose [role="tabpanel"] { background: transparent; color: #a1a5ad; font-size: 14px; }
+.docs-prose [role="tabpanel"] > figure.shiki { margin: -0.5rem -1rem 0.5rem; background: transparent; }
+
+/* Numbered steps. */
+.docs-prose .fd-steps { border-color: rgb(255 255 255 / 0.06); }
+.docs-prose .fd-step::before { background: rgb(255 255 255 / 0.08); color: #fff; font-size: 13px; font-weight: 600; }
+.docs-prose .fd-step > h3:first-child { margin-top: 0; }
+
+/* Long lines wrap (the prompt, commands on phones) instead of scrolling sideways. */
+.docs-prose figure.shiki pre { width: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

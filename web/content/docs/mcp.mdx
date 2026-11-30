@@ -5,32 +5,38 @@ description: Let Claude Code, Codex, Cursor and other AI agents cut clips for yo
 
 Clip Cutter has an [MCP](https://modelcontextprotocol.io) server, so an AI agent can look up a link,
 cut clips and hand you the download links without opening the site.
-It is a remote server: nothing to install, no account, no API key.
+It runs on our server: nothing to install, no account, no API key.
 
 ```txt title="Server URL"
 https://clip-cutter.app/mcp
 ```
 
-## Claude Code
+## Set it up
+
+<Steps>
+<Step>
+
+### Add the server to your agent
+
+<Tabs items={["Claude Code", "Codex", "Cursor", "Other"]}>
+<Tab value="Claude Code">
 
 ```bash
 claude mcp add --transport http clip-cutter https://clip-cutter.app/mcp
 ```
 
-Add `--scope user` to have it in every project. Check it with `claude mcp list`, or `/mcp` inside Claude Code.
+Add `--scope user` to have it in every project.
 
-## Codex
-
-Add this to `~/.codex/config.toml`:
+</Tab>
+<Tab value="Codex">
 
 ```toml title="~/.codex/config.toml"
 [mcp_servers.clip-cutter]
 url = "https://clip-cutter.app/mcp"
 ```
 
-## Cursor
-
-Add this to `.cursor/mcp.json` in your project, or to `~/.cursor/mcp.json` for every project:
+</Tab>
+<Tab value="Cursor">
 
 ```json title=".cursor/mcp.json"
 {
@@ -42,13 +48,15 @@ Add this to `.cursor/mcp.json` in your project, or to `~/.cursor/mcp.json` for e
 }
 ```
 
-## Other clients
+Use `~/.cursor/mcp.json` to have it in every project.
 
-Any client that supports remote MCP servers (Streamable HTTP) works with the URL above. A client that only
-runs local (stdio) servers, like Claude Desktop's config file, can reach it through
-[`mcp-remote`](https://www.npmjs.com/package/mcp-remote):
+</Tab>
+<Tab value="Other">
 
-```json
+Any client that supports remote MCP servers (Streamable HTTP) works with the URL above. For one that only runs
+local servers, like Claude Desktop's config file, use [`mcp-remote`](https://www.npmjs.com/package/mcp-remote):
+
+```json title="claude_desktop_config.json"
 {
   "mcpServers": {
     "clip-cutter": {
@@ -59,14 +67,35 @@ runs local (stdio) servers, like Claude Desktop's config file, can reach it thro
 }
 ```
 
-## Try it
+</Tab>
+</Tabs>
 
-Ask your agent something like:
+</Step>
+<Step>
 
-> Cut 12:30 to 13:15 from https://www.youtube.com/watch?v=... and give me the download link.
+### Ask for a clip
 
-The agent calls [`probe_video`](/docs/tools#probe_video), then [`cut_clip`](/docs/tools#cut_clip), then
-[`get_clip_status`](/docs/tools#get_clip_status) until the clip is ready, and replies with the MP4 link.
+Paste a link and the times, in your own words:
+
+```txt title="Prompt"
+Cut 12:30 to 13:15 from https://www.youtube.com/watch?v=... and give me the download link.
+```
+
+</Step>
+<Step>
+
+### Download it
+
+The agent looks up the link, cuts the clip and replies with an MP4 link. Links last an hour.
+
+</Step>
+</Steps>
+
+## What the agent does
+
+It calls [`probe_video`](/docs/tools#probe_video) to read the link, [`cut_clip`](/docs/tools#cut_clip) to make
+the clip, then [`get_clip_status`](/docs/tools#get_clip_status) until it's ready.
+See the [tool reference](/docs/tools) for every argument.
 
 <Callout title="Only clip what you're allowed to">
   The same [Terms of Use](/terms) apply as on the site: only clip content you own or have permission to use.
