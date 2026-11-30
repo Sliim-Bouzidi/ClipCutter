@@ -175,6 +175,23 @@ terraform init
 terraform apply
 ```
 
+**Terraform state** lives in Azure Storage (`backend "azurerm"` in `versions.tf`): one shared copy, locked
+during an apply, versioned with 30-day undo, and reached with your Entra ID login (shared keys are turned off).
+It is set up once, outside Terraform, since Terraform can't store the state of its own state storage:
+
+```bash
+az group create -n clipcutter-tfstate-rg -l swedencentral
+az storage account create -n <unique-name> -g clipcutter-tfstate-rg --sku Standard_LRS \
+  --min-tls-version TLS1_2 --allow-blob-public-access false --allow-shared-key-access false
+az storage account blob-service-properties update --account-name <unique-name> -g clipcutter-tfstate-rg \
+  --enable-versioning true --enable-delete-retention true --delete-retention-days 30
+az role assignment create --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+  --role "Storage Blob Data Contributor" --scope "$(az storage account show -n <unique-name> --query id -o tsv)"
+az storage container create -n tfstate --account-name <unique-name> --auth-mode login
+```
+
+Then put the account name in `versions.tf`. Its own resource group means `terraform destroy` never deletes it.
+
 It prints the site URL (`https://clipcutter.<region>.cloudapp.azure.com`, a free Azure name; set `dns_label` to change it), the SSH command and the GitHub settings for CD.
 Follow the first boot with `ssh -i ~/.ssh/clipcutter azureuser@<ip>` then
 `tail -f /var/log/clipcutter-install.log`. If your student subscription refuses `italynorth`, set
