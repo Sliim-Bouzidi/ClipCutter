@@ -43,7 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <UpdateBanner />
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16">{children}</main>
         <footer className="border-t border-white/5 py-6 text-center text-xs text-zinc-500">
-          <nav className="flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 [&>*]:whitespace-nowrap">
+          <nav className="flex flex-wrap justify-center gap-x-4 px-4 sm:gap-y-1 [&>*]:whitespace-nowrap [&>*]:py-2.5 sm:[&>*]:py-0">
             <Link href="/terms" className="hover:text-zinc-300">Terms of Use</Link>
             <Link href="/dmca" className="hover:text-zinc-300">DMCA / Takedown</Link>
             <Link href="/privacy" className="hover:text-zinc-300">Privacy</Link>
@@ -52,12 +52,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               Source code (AGPL-3.0)
             </a>
           </nav>
-          <p className="mt-2 px-4">
+          <p className="px-4 sm:mt-2">
             Only clip content you own or have permission to use. Not affiliated with Kick, Twitch or YouTube.
           </p>
-          {/* Developer credit: bottom-right corner on large screens, end of the footer on smaller ones. */}
+          {/* Developer credit: bottom-right corner on wide screens (xl: below that it would sit over the page's
+              column), end of the footer on smaller ones. */}
           <a href="https://www.linkedin.com/in/slim-bouzidi/" target="_blank" rel="noopener noreferrer"
-            className="group mt-4 inline-block text-[11px] text-zinc-600 transition hover:text-zinc-400 lg:fixed lg:right-5 lg:bottom-3 lg:z-40 lg:mt-0">
+            className="group mt-4 inline-block text-[11px] text-zinc-600 transition hover:text-zinc-400 xl:fixed xl:right-5 xl:bottom-3 xl:z-40 xl:mt-0">
             Developed by{" "}
             <span className="font-semibold text-zinc-500 transition group-hover:text-brand">@Slim Bouzidi</span>
           </a>

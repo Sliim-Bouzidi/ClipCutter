@@ -29,7 +29,7 @@ export default function QuickClipMenu({ onPick, disabled, maxSeconds }: {
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={6}
+        <DropdownMenu.Content align="start" sideOffset={6} collisionPadding={12}
           className="z-50 min-w-44 rounded-lg border border-white/10 bg-zinc-900/95 p-1 text-sm text-zinc-100 shadow-xl shadow-black/40 backdrop-blur">
           <DropdownMenu.Label className="px-2 py-1.5 text-xs text-zinc-500">Cut right away</DropdownMenu.Label>
           {OPTIONS.map(([seconds, label]) => {

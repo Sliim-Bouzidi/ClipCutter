@@ -34,11 +34,11 @@ body {
       text-black transition hover:brightness-105 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-ghost {
-    @apply rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300 transition hover:bg-white/5
+    @apply rounded-lg border border-white/10 px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-white/5 sm:py-2
       disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-chip {
-    @apply rounded-md border border-white/10 bg-white/5 px-3 py-2 font-mono text-xs text-zinc-200 transition sm:px-2.5 sm:py-1
+    @apply rounded-md border border-white/10 bg-white/5 px-3 py-2.5 font-mono text-xs text-zinc-200 transition sm:px-2.5 sm:py-1
       hover:bg-white/10;
   }
   .pill { @apply rounded-full bg-white/10 px-2.5 py-0.5 font-medium text-zinc-200; }
@@ -92,13 +92,16 @@ body {
 .cc-story-bubble { opacity: 0; transform: translate(-6px, -6px) scale(0.6); transform-origin: top left;
   transition: opacity 0.2s ease, transform 0.35s var(--spring); }
 
-.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-fill { clip-path: circle(150% at var(--dot-x) 50%); }
-.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-out { transform: translateY(130%) rotate(6deg); opacity: 0; }
-.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-in { transform: none; opacity: 1; transition-delay: 0.12s; }
-.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-dot { transform: scale(3); opacity: 0; }
-.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-knob { transform: scale(1); transition-delay: 0.22s; }
-.cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-icon { transform: rotate(0); transition-delay: 0.28s; }
-.cc-story:not(.cc-story-still):hover .cc-story-bubble { opacity: 1; transform: none; transition-delay: 0.3s; }
+/* Only where there is a real hover: on touch screens a tap would leave the story stuck in its hover state. */
+@media (hover: hover) {
+  .cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-fill { clip-path: circle(150% at var(--dot-x) 50%); }
+  .cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-out { transform: translateY(130%) rotate(6deg); opacity: 0; }
+  .cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-in { transform: none; opacity: 1; transition-delay: 0.12s; }
+  .cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-dot { transform: scale(3); opacity: 0; }
+  .cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-knob { transform: scale(1); transition-delay: 0.22s; }
+  .cc-story:not(.cc-story-still):is(:hover, :focus-visible) .cc-story-icon { transform: rotate(0); transition-delay: 0.28s; }
+  .cc-story:not(.cc-story-still):hover .cc-story-bubble { opacity: 1; transform: none; transition-delay: 0.3s; }
+}
 .cc-story:not(.cc-story-still):active { transform: scale(0.98); }
 /* Busy or disabled: the dot just breathes (busy) or rests. */
 .cc-story-still .cc-story-dot { opacity: 0.5; }
@@ -113,10 +116,12 @@ body {
 .cc-glide-left { width: 0; margin-right: 0; }
 .cc-glide-left > * { transform: translateX(-120%); filter: blur(3px); opacity: 0; }
 .cc-glide-right { width: 1.05em; margin-left: 0.5rem; }
-.cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-left { width: 1.05em; margin-right: 0.5rem; }
-.cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-left > * { transform: none; filter: none; opacity: 1; }
-.cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-right { width: 0; margin-left: 0; }
-.cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-right > * { transform: translateX(120%); filter: blur(3px); opacity: 0; }
+@media (hover: hover) {
+  .cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-left { width: 1.05em; margin-right: 0.5rem; }
+  .cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-left > * { transform: none; filter: none; opacity: 1; }
+  .cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-right { width: 0; margin-left: 0; }
+  .cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-right > * { transform: translateX(120%); filter: blur(3px); opacity: 0; }
+}
 .cc-glide[data-busy]:disabled { opacity: 1; cursor: progress; }
 
 /* Load while checking: the two round arrows fade and grow in, then turn steadily (a full turn every 1.6 s),
@@ -135,15 +140,19 @@ body {
   50% { filter: blur(1.2px); }
   100% { transform: rotate(360deg); filter: blur(0); }
 }
-.cc-lift:not([data-still]):is(:hover, :focus-visible) .cc-vortex-icon { animation: cc-vortex 0.7s cubic-bezier(0.65, 0, 0.35, 1) 1; }
+@media (hover: hover) {
+  .cc-lift:not([data-still]):is(:hover, :focus-visible) .cc-vortex-icon { animation: cc-vortex 0.7s cubic-bezier(0.65, 0, 0.35, 1) 1; }
+}
 
 /* Cut, blur-lift: the label's letters lift away one after another, blurring, while the new ones rise in. */
 .cc-lift-char { transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.45s ease, opacity 0.35s ease;
   transition-delay: calc(var(--i) * 28ms); }
 .cc-lift-in .cc-lift-char { transform: translateY(70%); filter: blur(6px); opacity: 0; }
-.cc-lift:not([data-still]):is(:hover, :focus-visible) .cc-lift-out .cc-lift-char { transform: translateY(-70%); filter: blur(6px); opacity: 0; }
-.cc-lift:not([data-still]):is(:hover, :focus-visible) .cc-lift-in .cc-lift-char {
-  transform: none; filter: none; opacity: 1; transition-delay: calc(90ms + var(--i) * 28ms);
+@media (hover: hover) {
+  .cc-lift:not([data-still]):is(:hover, :focus-visible) .cc-lift-out .cc-lift-char { transform: translateY(-70%); filter: blur(6px); opacity: 0; }
+  .cc-lift:not([data-still]):is(:hover, :focus-visible) .cc-lift-in .cc-lift-char {
+    transform: none; filter: none; opacity: 1; transition-delay: calc(90ms + var(--i) * 28ms);
+  }
 }
 
 /* Platform glows on the landing backdrop: the picture never moves, only the light breathes. */
@@ -208,11 +217,18 @@ body {
   box-shadow: 0 0 0 1px rgba(31, 230, 90, 0.6), 0 2px 8px rgba(0, 0, 0, 0.5);
   cursor: grab;
 }
-.cc-range input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.1); }
+@media (hover: hover) {
+  .cc-range input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.1); }
+}
 .cc-range input[type="range"]:active::-webkit-slider-thumb { cursor: grabbing; transform: scale(1.2); }
 .cc-range input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(31, 230, 90, 0.35); }
 .cc-range input.cc-range-red::-webkit-slider-thumb { background: #ef4444; box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.6); }
 .cc-range input.cc-range-red::-moz-range-thumb { background: #ef4444; }
+/* Touch screens: bigger dots, for a finger. */
+@media (pointer: coarse) {
+  .cc-range input[type="range"]::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -3px; }
+  .cc-range input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .cc-brand-glow, .cc-rise, .cc-pop, .cc-shimmer { animation: none; }
