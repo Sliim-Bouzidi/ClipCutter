@@ -99,3 +99,32 @@ def test_probe_result_says_how_the_page_can_play_the_source():
     nothing = _info_to_source(parse_url("https://clips.twitch.tv/SomeClipSlug"),
                               {"id": "c", "title": "t", "formats": formats}, "u")
     assert nothing.player is None
+
+
+def test_thumbnail_is_the_sharp_one():
+    from clipper.tasks import _thumb_quality
+    from clipper.ytdlp import _info_to_source, _thumb, kick_live_thumb
+
+    # Twitch live: the listed 1280x720 preview over the full-size 0x0 one.
+    live = {"thumbnail": "https://static-cdn.jtvnw.net/previews-ttv/live_user_x-0x0.jpg",
+            "thumbnails": [{"url": "https://static-cdn.jtvnw.net/previews-ttv/live_user_x-1280x720.jpg"},
+                           {"url": "https://static-cdn.jtvnw.net/previews-ttv/live_user_x-0x0.jpg"}]}
+    assert _thumb(live).endswith("-1280x720.jpg")
+    # Twitch replay: the full-size one, not the 90x60 listed first.
+    vod = {"thumbnail": "https://cdn/thumb0-0x0.jpg",
+           "thumbnails": [{"url": "https://cdn/thumb0-90x60.jpg"}, {"url": "https://cdn/thumb0-0x0.jpg"}]}
+    assert _thumb(vod) == "https://cdn/thumb0-0x0.jpg"
+    # Size templates are filled; "still processing" placeholders don't count.
+    assert _thumb({"thumbnail": "https://cdn/t-%{width}x%{height}.jpg"}) == "https://cdn/t-1280x720.jpg"
+    assert _thumb({"thumbnail": "https://vod-secure.twitch.tv/_404/404_processing_320x180.png"}) is None
+    # Kick live: the channel's 720p preview, only with a real channel id.
+    assert kick_live_thumb({"channel_id": "2587387"}) == \
+        "https://web.kick.com/api/v1/channels/2587387/thumbnail.jpeg?height=720"
+    assert kick_live_thumb({}) is None
+    past = _info_to_source(parse_url("https://kick.com/xqc/videos/01a22426-b818-7572-ad81-fc83183561e9"),
+                           {"id": "x", "title": "t", "channel_id": "1"}, "u")
+    assert past.thumbnail is None  # a past broadcast gets a frame of its own instead
+    # Frames grabbed from the stream itself: from 720p, not the smallest rendition.
+    assert _thumb_quality(["1080p60", "720p60", "480p30", "360p30", "160p30"]) == "720p60"
+    assert _thumb_quality(["480p30", "160p30"]) == "480p30"
+    assert _thumb_quality([]) == "360p30"

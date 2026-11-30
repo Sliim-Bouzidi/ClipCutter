@@ -29,11 +29,22 @@ def _job_key(job_id: str) -> str:
 THUMB_TIMEOUT = 45
 
 
+def _thumb_quality(qualities: list[str]) -> str:
+    """The rendition to grab a thumbnail frame from: the smallest that is still 720p (sharp in the card,
+    a 2 s section is a couple of MB), else the largest there is."""
+    def height(q: str) -> int:
+        return int(q.split("p", 1)[0]) if q.split("p", 1)[0].isdigit() else 0
+    sharp = [q for q in qualities if height(q) >= ytdlp.THUMB_H]
+    if sharp:
+        return min(sharp, key=height)
+    return max(qualities, key=height) if qualities else "360p30"
+
+
 def _stream_thumbnail(source_id: str, data: dict) -> str | None:
     """No thumbnail from the site (e.g. Kick live replays): grab a frame from the stream itself."""
     duration = data.get("duration")
     at = min(duration * 0.2, 600.0) if duration else 60.0
-    quality = (data.get("qualities") or ["360p30"])[-1]  # smallest rendition: fastest
+    quality = _thumb_quality(data.get("qualities") or [])
     work = os.path.join(settings.work_dir, f"th_{source_id}")
     os.makedirs(work, exist_ok=True)
     try:
@@ -42,7 +53,7 @@ def _stream_thumbnail(source_id: str, data: dict) -> str | None:
         out_dir = os.path.join(settings.output_dir, source_id)
         os.makedirs(out_dir, exist_ok=True)
         pipeline.run(pipeline.preview_args(part, max(0.0, sec.start + sec.offset - part_start),
-                                           os.path.join(out_dir, "thumb.jpg")), 30)
+                                           os.path.join(out_dir, "thumb.jpg"), width=ytdlp.THUMB_W), 30)
         return signing.sign(source_id, "thumb.jpg")
     except Exception:  # noqa: BLE001 - a missing thumbnail must never fail the lookup
         log.warning("stream thumbnail failed for %s", data.get("url"), exc_info=True)
