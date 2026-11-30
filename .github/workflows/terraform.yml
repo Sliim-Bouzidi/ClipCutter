@@ -1,0 +1,78 @@
+# `terraform plan` against the real Azure subscription, signed in with OIDC (no stored Azure credential):
+#   - on pull requests that touch the infrastructure: shows what applying would change, in the job summary
+#   - on main and every Monday: fails if Azure no longer matches the code (drift: a change made by hand)
+# Read-only by design: the identity may read resources and the state, never change them. Applying stays a
+# deliberate `terraform apply` on your machine. Setup: infra/terraform/azure/github-oidc.tf, README.
+name: Terraform plan
+
+on:
+  pull_request:
+    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets the job ask GitHub for the OIDC token that Azure exchanges for an access token
+
+concurrency:
+  group: terraform-plan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    # Off until the AZURE_* variables are set; pull requests from forks never get an OIDC token.
+    if: vars.AZURE_CLIENT_ID != '' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_key_vault_admin_object_id: ${{ vars.KEY_VAULT_ADMIN_OBJECT_ID }}
+      TF_VAR_location: ${{ vars.TF_LOCATION }}
+      TF_VAR_vm_size: ${{ vars.TF_VM_SIZE }}
+      TF_VAR_domain: ${{ vars.TF_DOMAIN }}
+      # Only feeds the VM's first-boot script, which Terraform ignores after creation (main.tf).
+      TF_VAR_email: ${{ secrets.TF_EMAIL }}
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: terraform plan
+        run: |
+          # The same pinned Terraform image as ci.yml. The ARM_* and ACTIONS_ID_TOKEN_* variables let the
+          # azurerm provider and backend fetch the OIDC token themselves.
+          tf() {
+            docker run --rm -v "$PWD/infra/terraform/azure:/tf" -w /tf \
+              -e ARM_USE_OIDC -e ARM_CLIENT_ID -e ARM_TENANT_ID -e ARM_SUBSCRIPTION_ID \
+              -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+              -e TF_VAR_subscription_id -e TF_VAR_key_vault_admin_object_id -e TF_VAR_location \
+              -e TF_VAR_vm_size -e TF_VAR_domain -e TF_VAR_email -e TF_IN_AUTOMATION \
+              hashicorp/terraform:1.16.2 "$@"
+          }
+          tf init -input=false
+          set +e
+          tf plan -input=false -no-color -lock-timeout=2m -detailed-exitcode > plan.txt 2>&1
+          code=$?
+          set -e
+          cat plan.txt
+          {
+            case $code in
+              0) echo "### Terraform: no changes, Azure matches the code" ;;
+              2) echo "### Terraform: applying would change Azure" ;;
+              *) echo "### Terraform plan failed" ;;
+            esac
+            echo '```'
+            grep -E '^\s*# |^Plan:|^No changes|^Error' plan.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # A pull request is expected to change things; anywhere else a difference means drift.
+          if [ "$code" = 1 ] || { [ "$code" = 2 ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; }; then
+            exit 1
+          fi

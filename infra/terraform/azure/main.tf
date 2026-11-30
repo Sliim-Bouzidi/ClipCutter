@@ -102,6 +102,11 @@ resource "azurerm_linux_virtual_machine" "vm" {
   admin_username        = var.admin_username
   network_interface_ids = [azurerm_network_interface.nic.id]
 
+  # Its own Entra ID identity: reads Key Vault secrets (keyvault.tf) without any stored credential.
+  identity {
+    type = "SystemAssigned"
+  }
+
   disable_password_authentication = true
   admin_ssh_key {
     username   = var.admin_username

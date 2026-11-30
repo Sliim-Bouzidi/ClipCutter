@@ -198,8 +198,7 @@ Follow the first boot with `ssh -i ~/.ssh/clipcutter azureuser@<ip>` then
 `location = "francecentral"` (or `westeurope`). `terraform destroy` removes everything.
 
 **Your own domain** (e.g. a free one from the GitHub Student Pack): add an `A` record for it pointing at the
-VM's IP, and a `www` `CNAME` to the Azure name. Once they resolve, set these in the server's `.env` (and in the
-`ENV_PROD` secret, if you use it, or the next deploy brings the old ones back):
+VM's IP, and a `www` `CNAME` to the Azure name. Once they resolve, set these in `deploy/prod.env` and push:
 
 ```
 DOMAIN=clip-cutter.app
@@ -219,7 +218,8 @@ Same shape as Qrayti's pipeline:
 | Workflow | When | What |
 |---|---|---|
 | `ci.yml` | every pull request, and first stage of CD | backend tests with real ffmpeg, web build, compose/shell/Terraform checks |
-| `cd.yml` | every push to `main` (not docs/Terraform-only) | CI → build `backend` and `web` images tagged by commit → **Trivy** scan (critical CVEs block) → publish to `ghcr.io/sliim-bouzidi/clipcutter-*` → SSH to the server → `deploy/deploy.sh`: pull, start, health check over HTTPS, **automatic rollback** to the previous version on failure |
+| `cd.yml` | every push to `main` (not docs/Terraform-only) | CI → build `backend` and `web` images tagged by commit → **Trivy** scan (critical CVEs block) → publish to `ghcr.io/sliim-bouzidi/clipcutter-*` → SSH to the server → `deploy/deploy.sh`: `.env` from `prod.env` + **Key Vault**, pull, start, health check over HTTPS, **automatic rollback** to the previous version on failure |
+| `terraform.yml` | pull requests touching `infra/terraform/`, `main`, every Monday | `terraform plan` against Azure via **OIDC** (read-only); fails on drift |
 
 Deployments stay off until you set these in **GitHub → Settings → Secrets and variables → Actions**
 (`terraform apply` prints the values):
@@ -230,8 +230,48 @@ Deployments stay off until you set these in **GitHub → Settings → Secrets an
 | Variable | `DEPLOY_USER` | `azureuser` (default) |
 | Variable | `DEPLOY_KNOWN_HOSTS` | output of `ssh-keyscan -t ed25519 <ip>` (the server's identity) |
 | Secret | `DEPLOY_SSH_KEY` | the private key: `cat ~/.ssh/clipcutter` |
-| Secret (optional) | `ENV_PROD` | a full `.env` to write on the server each deploy; without it the server's own `.env` is kept |
-| Secret (optional) | `YTDLP_COOKIES` | a `cookies.txt` from a **throwaway** Google account, so YouTube works from the datacenter IP (written to `secrets/cookies.txt`; only sent to YouTube) |
+
+### Settings and secrets
+
+The server's `.env` is rebuilt on every deploy by `deploy/render-env.sh`, from two places:
+
+- **Settings** (domain, limits, worker counts...) in [`deploy/prod.env`](deploy/prod.env): public and reviewed
+  like code. Change one and push.
+- **Secrets** in Azure **Key Vault** (`clipcutter-kv-87c7e5`, created by Terraform). The VM reads them with its
+  own **managed identity**: Azure gives it a short-lived token, so no password, key or token is stored on the
+  server or in GitHub to get them. Terraform never sees the values either, so they are not in its state.
+
+| Key Vault secret | Becomes | |
+|---|---|---|
+| `secret-key` | `SECRET_KEY` | required |
+| `contact-email` | `CONTACT_EMAIL` | required |
+| `acme-email` | `ACME_EMAIL` | required |
+| `ytdlp-proxy` | `YTDLP_PROXY` | optional |
+| `turnstile-secret-key` | `TURNSTILE_SECRET_KEY` | optional |
+| `ytdlp-cookies` | `secrets/cookies.txt` | optional: a `cookies.txt` from a **throwaway** Google account, so YouTube works from the datacenter IP |
+
+Change one, then redeploy (Actions → CD → Run workflow):
+
+```bash
+az keyvault secret set --vault-name clipcutter-kv-87c7e5 -n ytdlp-cookies -f cookies.txt
+az keyvault secret set --vault-name clipcutter-kv-87c7e5 -n secret-key \
+  --value "$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+```
+
+If a required secret is missing or the vault can't be reached, the deploy stops before touching `.env`.
+
+### Terraform plan with OIDC
+
+`terraform.yml` runs `terraform plan` on pull requests that touch `infra/terraform/`, on `main`, and every
+Monday, where a difference means someone changed Azure by hand (drift) and fails the run. It signs in with
+**OIDC**: GitHub issues a short-lived token that Azure trusts for this repository only (`github-oidc.tf`), so no
+Azure credential is stored in GitHub. That identity can read, never change. `terraform apply` prints the values:
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `KEY_VAULT_ADMIN_OBJECT_ID` | `terraform output github_oidc_settings` |
+| Variable | `TF_LOCATION`, `TF_VM_SIZE`, `TF_DOMAIN` | the same values as your `terraform.tfvars` |
+| Secret | `TF_EMAIL` | the `email` from your `terraform.tfvars` |
 
 Also create an environment named `production` (Settings → Environments); add required reviewers there if you
 want to approve each deployment. Tip: make the two `clipcutter-*` packages public on GitHub (Packages →

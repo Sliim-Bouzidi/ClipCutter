@@ -61,3 +61,15 @@ variable "os_disk_gb" {
   type        = number
   default     = 64
 }
+
+variable "github_repo" {
+  description = "owner/name of the GitHub repository whose Actions may sign in to Azure (OIDC, read-only)."
+  type        = string
+  default     = "Sliim-Bouzidi/ClipCutter"
+}
+
+variable "key_vault_admin_object_id" {
+  description = "Entra ID object that may manage Key Vault secrets. Empty: whoever runs terraform apply."
+  type        = string
+  default     = ""
+}

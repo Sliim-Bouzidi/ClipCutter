@@ -13,8 +13,13 @@ root=/opt/clipcutter
 prefix=ghcr.io/sliim-bouzidi/clipcutter
 
 cd "$root"
+# Settings from deploy/prod.env (git) + secrets from Key Vault (the VM's managed identity). A server
+# without a vault (KEY_VAULT_NAME empty, e.g. one set up with install.sh alone) keeps its own .env.
+if grep -q '^KEY_VAULT_NAME=.' deploy/prod.env 2>/dev/null; then
+  bash deploy/render-env.sh
+fi
 if [ ! -f .env ]; then
-  echo "Missing $root/.env: run deploy/install.sh once on this server, or set the ENV_PROD secret." >&2
+  echo "Missing $root/.env: run deploy/install.sh once on this server, or set KEY_VAULT_NAME in deploy/prod.env." >&2
   exit 1
 fi
 
