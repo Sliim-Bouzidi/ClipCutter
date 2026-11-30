@@ -318,12 +318,13 @@ export default function Cutter() {
   const quickOk = !!source && source.seekable && !submitting && !busyJob && (!needsCaptcha || !!token);
 
   // Optional: pick the times on the video itself (YouTube's own player). Typing them stays the default.
-  // The player that can show this source: YouTube's or Twitch's own, or the page's for Kick's stream.
+  // The player that can show this source: YouTube's or Twitch's own, or the page's (clip files, Kick streams).
   const media: PickerMedia | null = !source?.player ? null
     : source.player === "youtube" && source.video_id
       ? { kind: "youtube", videoId: source.video_id, live: !!source.youtube_live, streamStart: source.stream_start ?? null }
     : source.player === "twitch" && source.video_id ? { kind: "twitch", videoId: source.video_id }
-    : source.player === "hls" && source.stream_url ? { kind: "hls", url: source.stream_url }
+    : (source.player === "hls" || source.player === "file") && source.stream_url
+      ? { kind: "stream", url: source.stream_url, type: source.player }
     : null;
   const canPick = !!media && !!source?.seekable && !embedError;
   const scrubber = canPick && picking;

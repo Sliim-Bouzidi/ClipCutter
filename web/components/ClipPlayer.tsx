@@ -25,8 +25,10 @@ export function ClipPlayer({
   initialTime,
   autoPlay,
   onTime,
+  onVideoElement,
 }: {
-  src: string;
+  /** The file to play. Leave it out when something else feeds the video (an HLS stream, see onVideoElement). */
+  src?: string;
   title?: string;
   poster?: string;
   downloadHref?: string;
@@ -37,6 +39,8 @@ export function ClipPlayer({
   autoPlay?: boolean;
   /** Playhead position, on every timeupdate and seek. */
   onTime?: (seconds: number) => void;
+  /** The <video> element, for callers that drive it themselves (the clip picker's HLS stream). */
+  onVideoElement?: (el: HTMLVideoElement | null) => void;
 }) {
   const video = React.useRef<HTMLVideoElement | null>(null);
   const [loop, setLoop] = React.useState(false);
@@ -45,6 +49,12 @@ export function ClipPlayer({
   const [covering, setCovering] = React.useState(false);
 
   React.useEffect(() => setCoverFull(!document.documentElement.requestFullscreen), []);
+  const elementCallback = React.useRef(onVideoElement);
+  elementCallback.current = onVideoElement;
+  React.useEffect(() => {
+    elementCallback.current?.(video.current);
+    return () => elementCallback.current?.(null);
+  }, []);
 
   // Let go of the file when the player leaves the page (checked a tick later: React's dev double-mount).
   React.useEffect(() => {
@@ -138,7 +148,7 @@ export function ClipPlayer({
           >
             <Video
               ref={video}
-              src={src}
+              {...(src !== undefined && { src })}
               poster={poster}
               playsInline
               autoPlay={autoPlay}

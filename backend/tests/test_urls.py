@@ -72,5 +72,21 @@ def test_probe_result_says_how_the_page_can_play_the_source():
     kick = _info_to_source(parse_url("https://kick.com/xqc/videos/01a22426-b818-7572-ad81-fc83183561e9"),
                            {"id": "x", "title": "t", "formats": formats}, "u")
     assert (kick.player, kick.stream_url) == ("hls", "https://cdn/480.m3u8")
-    clip = _info_to_source(parse_url("https://clips.twitch.tv/SomeClipSlug"), {"id": "c", "title": "t"}, "u")
-    assert clip.player is None
+    # A Twitch clip: a plain file the page's player plays (480p chosen when there is one).
+    files = [{"protocol": "https", "url": f"https://clips/{h}.mp4", "height": h} for h in (360, 480, 720, 1080)]
+    clip = _info_to_source(parse_url("https://clips.twitch.tv/SomeClipSlug"),
+                           {"id": "c", "title": "t", "formats": files}, "u")
+    assert (clip.player, clip.stream_url) == ("file", "https://clips/480.mp4")
+    # A Kick clip: one HLS stream whose height isn't given.
+    kclip = _info_to_source(parse_url("https://kick.com/xqc/clips/clip_01M84F46MH6BHK50AC66B76Q8X"),
+                            {"id": "k", "title": "t", "formats": [{"protocol": "m3u8_native", "url": "https://k/p.m3u8"}]}, "u")
+    assert (kclip.player, kclip.stream_url) == ("hls", "https://k/p.m3u8")
+    # Video-only files are skipped (no sound), audio-only formats too.
+    silent = [{"protocol": "https", "url": "https://v/1.mp4", "height": 480, "acodec": "none"},
+              {"protocol": "https", "url": "https://a/1.m4a", "vcodec": "none"}]
+    assert _info_to_source(parse_url("https://clips.twitch.tv/SomeClipSlug"),
+                           {"id": "c", "title": "t", "formats": silent}, "u").player is None
+    # Twitch replay HLS can't be played by the page (no CORS); without the embed's id there is no player.
+    nothing = _info_to_source(parse_url("https://clips.twitch.tv/SomeClipSlug"),
+                              {"id": "c", "title": "t", "formats": formats}, "u")
+    assert nothing.player is None

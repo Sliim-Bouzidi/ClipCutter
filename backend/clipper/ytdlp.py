@@ -207,7 +207,8 @@ class SourceInfo:
     live_window_start: float | None = None  # earliest clip-able time at lookup (moves forward)
     # Optional "pick on video" in the page: which player can show this source, and what it needs.
     #   youtube: YouTube's embedded player (video_id)   twitch: Twitch's embedded player (video_id, a VOD)
-    #   hls: the page's own player, straight from the site's CDN (stream_url; Kick allows that, Twitch doesn't)
+    #   hls: the page's own player on an HLS stream from the site's CDN (stream_url; Kick allows it, Twitch not)
+    #   file: the page's own player on a plain video file (stream_url; clips: a <video> needs no permission)
     player: str | None = None
     video_id: str | None = None
     stream_url: str | None = None
@@ -336,19 +337,34 @@ def _info_to_source(parsed: ParsedUrl, info: dict, url: str, notice: str | None 
 PREVIEW_HEIGHT = 480
 
 
+def _light(formats: list[dict]) -> dict | None:
+    """The best format at or under PREVIEW_HEIGHT (else the smallest)."""
+    if not formats:
+        return None
+    height = lambda f: f.get("height") or 0  # noqa: E731 - unknown height (a Kick clip's only stream): fits
+    fits = [f for f in formats if height(f) <= PREVIEW_HEIGHT]
+    return max(fits, key=height) if fits else min(formats, key=height)
+
+
 def _player_fields(parsed: ParsedUrl, info: dict) -> dict:
-    """How the page can play this source to pick times on it (nothing for clips, or when it can't)."""
+    """How the page can play this source to pick times on it ({} when no player can).
+
+    YouTube and Twitch videos play in their own embeds. Otherwise the page's player: on a plain video file
+    (clips; any site, a <video> may play another site's file) or on Kick's HLS (its CDN allows other sites).
+    Twitch's HLS can't be played that way (no CORS), hence its embed for replays and live.
+    """
     if parsed.site == "youtube" and info.get("id"):
         return {"player": "youtube", "video_id": str(info["id"])}
     if parsed.site == "twitch" and parsed.kind == "vod" and parsed.video_id:
         return {"player": "twitch", "video_id": parsed.video_id}
-    if parsed.site == "kick" and parsed.kind == "vod":
-        hls = [f for f in info.get("formats") or []
-               if str(f.get("protocol", "")).startswith("m3u8") and f.get("url") and f.get("height")]
-        if hls:
-            fits = [f for f in hls if f["height"] <= PREVIEW_HEIGHT]
-            best = max(fits, key=lambda f: f["height"]) if fits else min(hls, key=lambda f: f["height"])
-            return {"player": "hls", "stream_url": best["url"]}
+    # Anything with picture (not audio-only); a plain file must also have sound (a muxed file, like clips).
+    formats = [f for f in info.get("formats") or [] if f.get("url") and f.get("vcodec") != "none"]
+    files = [f for f in formats if f.get("protocol") in ("https", "http") and f.get("acodec") != "none"]
+    if (best := _light(files)) is not None:
+        return {"player": "file", "stream_url": best["url"]}
+    hls = [f for f in formats if str(f.get("protocol", "")).startswith("m3u8")]
+    if parsed.site == "kick" and (best := _light(hls)) is not None:
+        return {"player": "hls", "stream_url": best["url"]}
     return {}
 
 
