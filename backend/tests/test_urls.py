@@ -128,3 +128,12 @@ def test_thumbnail_is_the_sharp_one():
     assert _thumb_quality(["1080p60", "720p60", "480p30", "360p30", "160p30"]) == "720p60"
     assert _thumb_quality(["480p30", "160p30"]) == "480p30"
     assert _thumb_quality([]) == "360p30"
+
+
+def test_live_since_is_when_the_stream_went_live():
+    from clipper.ytdlp import _live_since
+
+    assert _live_since({"release_timestamp": 1700000000, "timestamp": 1699999990}) == 1700000000
+    assert _live_since({"timestamp": 1699999990}) == 1699999990
+    assert _live_since({}) is None
+    assert _live_since({"timestamp": "soon"}) is None

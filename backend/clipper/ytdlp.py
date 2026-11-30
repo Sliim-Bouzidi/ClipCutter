@@ -205,6 +205,9 @@ class SourceInfo:
     youtube_live: bool = False
     stream_start: float | None = None  # epoch seconds
     live_window_start: float | None = None  # earliest clip-able time at lookup (moves forward)
+    # Still live, when the replay's length isn't known (Kick): when the stream went live (epoch seconds), so the
+    # page can show how long it has been live. Display only: the clip clock is the replay's.
+    live_since: float | None = None
     # Optional "pick on video" in the page: which player can show this source, and what it needs.
     #   youtube: YouTube's embedded player (video_id)   twitch: Twitch's embedded player (video_id, a VOD)
     #   hls: the page's own player on an HLS stream from the site's CDN (stream_url; Kick allows it, Twitch not)
@@ -447,7 +450,14 @@ def probe(raw_url: str) -> SourceInfo:
     if parsed.site == "kick" and src.is_live:
         src.notice = KICK_LIVE_NOTICE
         src.thumbnail = src.thumbnail or kick_live_thumb(info)
+        src.live_since = _live_since(info)
     return src
+
+
+def _live_since(info: dict) -> float | None:
+    """When a live stream started (epoch seconds), if the site says."""
+    t = info.get("release_timestamp") or info.get("timestamp")
+    return float(t) if isinstance(t, (int, float)) and t > 0 else None
 
 
 KICK_LIVE_NOTICE = ("This stream is still live. You're clipping its live replay, whose clock "
@@ -471,6 +481,7 @@ def _probe_kick_channel(parsed: ParsedUrl, t: int) -> SourceInfo:
     src = _info_to_source(vod_parsed, info, vod_parsed.url, KICK_LIVE_NOTICE)
     src.is_live = True
     src.thumbnail = src.thumbnail or kick_live_thumb(info)
+    src.live_since = _live_since(info) or _live_since(live)
     return src
 
 
