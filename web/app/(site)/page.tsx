@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ChevronDown } from "lucide-react";
 import Cutter from "@/components/Cutter";
 import LandingBackdrop from "@/components/LandingBackdrop";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -90,9 +91,9 @@ export default function Home() {
         <div className="mt-5 divide-y divide-white/5 rounded-xl border border-white/5 bg-white/[0.02]">
           {FAQ.map(({ q, a }) => (
             <details key={q} className="cc-faq group px-4 pb-1">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 pt-3 pb-2 font-medium text-zinc-200 group-open:text-white [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none select-none items-center justify-between gap-4 pt-3 pb-2 font-medium text-zinc-200 group-open:text-white [&::-webkit-details-marker]:hidden">
                 {q}
-                <span aria-hidden className="cc-faq-icon text-lg leading-none text-zinc-500">+</span>
+                <ChevronDown aria-hidden className="cc-faq-icon size-4 shrink-0 text-zinc-500" />
               </summary>
               <p className="pb-2 text-sm text-zinc-400">{a}</p>
             </details>
