@@ -61,10 +61,16 @@ def test_never_starts_with_dash():
         assert parse_url(raw).url.startswith("https://")
 
 
-def test_probe_result_carries_the_youtube_video_id_for_the_embedded_player():
+def test_probe_result_says_how_the_page_can_play_the_source():
     from clipper.ytdlp import _info_to_source
 
     yt = _info_to_source(parse_url("https://youtu.be/jNQXAC9IVRw"), {"id": "jNQXAC9IVRw", "title": "t"}, "u")
-    assert yt.video_id == "jNQXAC9IVRw"
-    twitch = _info_to_source(parse_url("https://www.twitch.tv/videos/123456"), {"id": "v123456", "title": "t"}, "u")
-    assert twitch.video_id is None
+    assert (yt.player, yt.video_id) == ("youtube", "jNQXAC9IVRw")
+    tw = _info_to_source(parse_url("https://www.twitch.tv/videos/123456"), {"id": "v123456", "title": "t"}, "u")
+    assert (tw.player, tw.video_id) == ("twitch", "123456")
+    formats = [{"protocol": "m3u8_native", "url": f"https://cdn/{h}.m3u8", "height": h} for h in (160, 360, 480, 720, 1080)]
+    kick = _info_to_source(parse_url("https://kick.com/xqc/videos/01a22426-b818-7572-ad81-fc83183561e9"),
+                           {"id": "x", "title": "t", "formats": formats}, "u")
+    assert (kick.player, kick.stream_url) == ("hls", "https://cdn/480.m3u8")
+    clip = _info_to_source(parse_url("https://clips.twitch.tv/SomeClipSlug"), {"id": "c", "title": "t"}, "u")
+    assert clip.player is None

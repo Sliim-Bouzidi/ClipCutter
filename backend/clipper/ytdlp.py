@@ -205,8 +205,12 @@ class SourceInfo:
     youtube_live: bool = False
     stream_start: float | None = None  # epoch seconds
     live_window_start: float | None = None  # earliest clip-able time at lookup (moves forward)
-    # YouTube's video id: the page plays the video in YouTube's own embedded player to pick times.
+    # Optional "pick on video" in the page: which player can show this source, and what it needs.
+    #   youtube: YouTube's embedded player (video_id)   twitch: Twitch's embedded player (video_id, a VOD)
+    #   hls: the page's own player, straight from the site's CDN (stream_url; Kick allows that, Twitch doesn't)
+    player: str | None = None
     video_id: str | None = None
+    stream_url: str | None = None
 
     def to_dict(self) -> dict:
         return self.__dict__.copy()
@@ -324,8 +328,28 @@ def _info_to_source(parsed: ParsedUrl, info: dict, url: str, notice: str | None 
         uploader=info.get("uploader") or info.get("channel"),
         qualities=quality_list(info.get("formats") or []),
         notice=notice,
-        video_id=str(info["id"]) if parsed.site == "youtube" and info.get("id") else None,
+        **_player_fields(parsed, info),
     )
+
+
+# Preview playback for the page's own player: light, the picking is done by eye; the cut keeps its quality.
+PREVIEW_HEIGHT = 480
+
+
+def _player_fields(parsed: ParsedUrl, info: dict) -> dict:
+    """How the page can play this source to pick times on it (nothing for clips, or when it can't)."""
+    if parsed.site == "youtube" and info.get("id"):
+        return {"player": "youtube", "video_id": str(info["id"])}
+    if parsed.site == "twitch" and parsed.kind == "vod" and parsed.video_id:
+        return {"player": "twitch", "video_id": parsed.video_id}
+    if parsed.site == "kick" and parsed.kind == "vod":
+        hls = [f for f in info.get("formats") or []
+               if str(f.get("protocol", "")).startswith("m3u8") and f.get("url") and f.get("height")]
+        if hls:
+            fits = [f for f in hls if f["height"] <= PREVIEW_HEIGHT]
+            best = max(fits, key=lambda f: f["height"]) if fits else min(hls, key=lambda f: f["height"])
+            return {"player": "hls", "stream_url": best["url"]}
+    return {}
 
 
 def probe(raw_url: str) -> SourceInfo:
