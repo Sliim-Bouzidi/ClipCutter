@@ -36,10 +36,29 @@ previous=$(cat .deployed_tag 2>/dev/null || true)
 # while compose waited (up to stop_grace_period, 5 min) for busy workers to finish their jobs: on
 # 2026-11-29 the site was down ~10 minutes that way. Now web + api are replaced alone and checked, and
 # only then the workers; Caddy retries upstreams for 30 s (Caddyfile), so the short swap shows no error.
+# pick_tag SERVICE IMAGE TAG: the tag SERVICE should run. When TAG names the very image the service already
+# runs (its code didn't change, CD only re-tagged it), the running tag is kept: compose then sees no change
+# and leaves those containers alone, so a web-only deploy doesn't restart the API or busy workers.
+pick_tag() {
+  local container
+  container=$(compose ps -q "$1" 2>/dev/null | head -n 1)
+  if [ -n "$container" ] &&
+    [ "$(docker inspect -f '{{.Image}}' "$container")" = "$(docker image inspect -f '{{.Id}}' "$prefix-$2:$3" 2>/dev/null)" ]; then
+    docker inspect -f '{{.Config.Image}}' "$container" | sed 's/.*://'
+  else
+    echo "$3"
+  fi
+}
+
 start_site() {
   # Shell values win over .env, so this selects the commit's images.
   export IMAGE_PREFIX=$prefix IMAGE_TAG=$1
+  unset BACKEND_TAG WEB_TAG
   compose pull --quiet api web
+  BACKEND_TAG=$(pick_tag api backend "$1")
+  WEB_TAG=$(pick_tag web web "$1")
+  export BACKEND_TAG WEB_TAG
+  echo "==> backend image: $BACKEND_TAG, web image: $WEB_TAG"
   # A fresh server: start the shared services, leaving running ones alone.
   compose up -d --no-build --no-recreate redis caddy
   compose up -d --no-build --no-deps --wait --wait-timeout 180 api web
@@ -50,6 +69,7 @@ start_site() {
 # Workers and cleanup: may take minutes while busy workers finish their current job, but the site is
 # already serving the new version.
 start_workers() {
+  # BACKEND_TAG / WEB_TAG stay as start_site chose them.
   export IMAGE_PREFIX=$prefix IMAGE_TAG=$1
   compose up -d --no-build --remove-orphans
 }
@@ -71,8 +91,10 @@ if start_site "$tag" && healthy; then
     echo "!! The workers did not update (the site is fine and keeps serving $tag)" >&2
     exit 1
   fi
-  # Keep this version and the previous one for rollbacks; drop older app images.
+  # Keep this version, the previous one (rollbacks) and whatever is running; drop older app images.
+  running=$(docker ps --format '{{.Image}}')
   for image in $(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep "^$prefix-" || true); do
+    if grep -qxF "$image" <<< "$running"; then continue; fi
     case "$image" in *":$tag" | *":$previous" | *":latest") ;; *) docker image rm "$image" >/dev/null 2>&1 || true ;; esac
   done
   docker image prune -f >/dev/null 2>&1 || true
