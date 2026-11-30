@@ -5,7 +5,9 @@ import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type 
 import { cleanTimeInput, formatBytes, formatTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
 import { ClipShareButton } from "./Share";
-import { CutButton, DownloadButton, LoadButton } from "./ActionButtons";
+import { CutButton, LoadButton } from "./ActionButtons";
+import { DownloadIcon } from "./solar/linear";
+import StoryButton from "./StoryButton";
 import VideoPicker, { type PickerMedia } from "./picker/VideoPicker";
 import QuickClipMenu from "./QuickClipMenu";
 import Turnstile from "./Turnstile";
@@ -583,7 +585,8 @@ export default function Cutter() {
           )}
 
           <CutButton disabled={!canCut} busy={submitting || !!busyJob} onClick={onCut}
-            label={submitting ? "Submitting…" : busyJob ? "Working…" : cutLabel} />
+            label={submitting ? "Submitting…" : busyJob ? "Working…" : cutLabel}
+            hoverLabel={pendingGroups.length > 1 ? `Snip all ${pendingGroups.length}` : "Snip it"} />
           {jobError && <Alert kind="error">{jobError}</Alert>}
         </section>
       )}
@@ -692,7 +695,8 @@ function OutputList({ outputs, jobId }: { outputs: Output[]; jobId?: string }) {
             <div className="flex flex-wrap gap-2">
               {jobId && <ClipShareButton path={`/c/${jobId}/${i + 1}`} name={o.name} />}
               <SaveAsButton url={o.url} file={o.file} />
-              <DownloadButton href={`${o.url}&dl=1`} download={o.file.replace(/^\d+_/, "")} label="Download MP4" />
+              <StoryButton href={`${o.url}&dl=1`} download={o.file.replace(/^\d+_/, "")} label="Download MP4"
+                hoverLabel="Save it" icon={<DownloadIcon />} />
             </div>
           </div>
         </li>

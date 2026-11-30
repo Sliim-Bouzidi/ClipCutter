@@ -104,69 +104,40 @@ body {
 /* Busy or disabled: the dot just breathes (busy) or rests. */
 .cc-story-still .cc-story-dot { opacity: 0.5; }
 
-/* ---------- Action buttons (ActionButtons.tsx): each tells its own story on hover ---------- */
+/* ---------- Action buttons (ActionButtons.tsx) ---------- */
 
-/* Load: film being loaded. Sprocket strips slide in along the edges and run; the reel turns. Checking: the film
-   keeps running, faster (no spinner), and the button stays fully visible. */
-.cc-load-film {
-  position: absolute; left: 0; right: 0; height: 5px; opacity: 0;
-  background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.3) 0 5px, transparent 5px 11px);
-  background-size: 11px 100%;
-  transition: opacity 0.25s ease, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.cc-load-film-top { top: 3px; transform: translateY(-9px); }
-.cc-load-film-bottom { bottom: 3px; transform: translateY(9px); }
-@keyframes cc-film-run { to { background-position: -11px 0; } }
-@keyframes cc-reel { to { transform: rotate(360deg); } }
-.cc-load:not(:disabled):hover .cc-load-film, .cc-load[data-busy] .cc-load-film {
-  opacity: 1; transform: none; animation: cc-film-run 0.55s linear infinite;
-}
-.cc-load[data-busy] .cc-load-film { animation-duration: 0.22s; }
-.cc-load:not(:disabled):hover .cc-load-reel { animation: cc-reel 1.4s linear infinite; }
-.cc-load[data-busy] .cc-load-reel { animation: cc-reel 0.6s linear infinite; }
-.cc-load[data-busy]:disabled { opacity: 1; cursor: progress; }
+/* Load, glide-over: the arrow glides out on the right while one glides in on the left (both blurred while they
+   move); the slots open and close, so the label slides over with them. Checking: a bar spins in the right slot. */
+.cc-glide { --ease: cubic-bezier(0.65, 0, 0.35, 1); }
+.cc-glide-slot { display: inline-grid; place-items: center; overflow: hidden; transition: width 0.45s var(--ease), margin 0.45s var(--ease); }
+.cc-glide-slot > * { transition: transform 0.45s var(--ease), filter 0.45s var(--ease), opacity 0.3s ease; }
+.cc-glide-left { width: 0; margin-right: 0; }
+.cc-glide-left > * { transform: translateX(-120%); filter: blur(3px); opacity: 0; }
+.cc-glide-right { width: 1.05em; margin-left: 0.5rem; }
+.cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-left { width: 1.05em; margin-right: 0.5rem; }
+.cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-left > * { transform: none; filter: none; opacity: 1; }
+.cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-right { width: 0; margin-left: 0; }
+.cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-right > * { transform: translateX(120%); filter: blur(3px); opacity: 0; }
+.cc-glide[data-busy]:disabled { opacity: 1; cursor: progress; }
 
-/* Cut: the button is cut in two. Scissors run across the middle, the cut opens behind them, then the halves
-   part; on leave they close and the scissors go back. */
-.cc-cut { --ease: cubic-bezier(0.65, 0, 0.35, 1); isolation: isolate; }
-.cc-cut-half {
-  position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; background: var(--color-brand);
-  transition: transform 0.3s var(--ease), box-shadow 0.3s ease;
+/* The spinning bar (checking), and the one-turn spin of an icon (Cut's scissors): turns, blurred while fast. */
+.cc-vortex-bar { display: block; width: 3px; height: 0.8em; border-radius: 9999px; background: currentColor;
+  animation: cc-vortex 0.9s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+@keyframes cc-vortex {
+  0% { transform: rotate(0); filter: blur(0); }
+  50% { filter: blur(1.2px); }
+  100% { transform: rotate(360deg); filter: blur(0); }
 }
-.cc-cut-top { top: 0; border-radius: 0.5rem 0.5rem 0 0; }
-.cc-cut-bottom { bottom: 0; border-radius: 0 0 0.5rem 0.5rem; }
-.cc-cut-label { position: absolute; left: 0; right: 0; height: 200%; display: flex; align-items: center; justify-content: center; }
-.cc-cut-top .cc-cut-label { top: 0; }
-.cc-cut-bottom .cc-cut-label { bottom: 0; }
-.cc-cut-gap {
-  position: absolute; z-index: 1; left: 0.75rem; right: 0.75rem; top: 50%; height: 2px; margin-top: -1px;
-  background: #0b0b0b; border-radius: 1px; transform: scaleX(0); transform-origin: left center;
-  transition: transform 0.65s var(--ease);
-}
-.cc-cut-scissors {
-  position: absolute; z-index: 2; top: 50%; left: 0.25rem; width: 1.4rem; height: 1.4rem; margin-top: -0.7rem;
-  color: #0b0b0b; opacity: 0; transition: left 0.65s var(--ease), opacity 0.2s ease;
-}
-@keyframes cc-cut-snip { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
-.cc-cut:not([data-still]):is(:hover, :focus-visible) .cc-cut-scissors {
-  left: calc(100% - 1.9rem); opacity: 1; animation: cc-cut-snip 0.16s ease-in-out 4;
-}
-.cc-cut:not([data-still]):is(:hover, :focus-visible) .cc-cut-gap { transform: scaleX(1); }
-.cc-cut:not([data-still]):is(:hover, :focus-visible) .cc-cut-top { transform: translateY(-3px); transition-delay: 0.5s; }
-.cc-cut:not([data-still]):is(:hover, :focus-visible) .cc-cut-bottom { transform: translateY(3px); transition-delay: 0.5s; }
-.cc-cut:not([data-still]):hover .cc-cut-half { box-shadow: 0 0 22px rgba(31, 230, 90, 0.35); }
-.cc-cut:not([data-still]):active .cc-cut-half { transform: none; }
+.cc-lift:not([data-still]):is(:hover, :focus-visible) .cc-vortex-icon { animation: cc-vortex 0.7s cubic-bezier(0.65, 0, 0.35, 1) 1; }
 
-/* Download: the file drops into a tray, which squashes as it lands, again and again. */
-.cc-down-icon { overflow: hidden; }
-.cc-down-tray { transform-box: view-box; transform-origin: 12px 19.5px; }
-@keyframes cc-drop {
-  0% { transform: translateY(-115%); } 45% { transform: translateY(0); } 55% { transform: translateY(-9%); }
-  65%, 100% { transform: translateY(0); }
+/* Cut, blur-lift: the label's letters lift away one after another, blurring, while the new ones rise in. */
+.cc-lift-char { transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.45s ease, opacity 0.35s ease;
+  transition-delay: calc(var(--i) * 28ms); }
+.cc-lift-in .cc-lift-char { transform: translateY(70%); filter: blur(6px); opacity: 0; }
+.cc-lift:not([data-still]):is(:hover, :focus-visible) .cc-lift-out .cc-lift-char { transform: translateY(-70%); filter: blur(6px); opacity: 0; }
+.cc-lift:not([data-still]):is(:hover, :focus-visible) .cc-lift-in .cc-lift-char {
+  transform: none; filter: none; opacity: 1; transition-delay: calc(90ms + var(--i) * 28ms);
 }
-@keyframes cc-tray { 0%, 42% { transform: none; } 50% { transform: scaleX(1.3) translateY(0.6px); } 62%, 100% { transform: none; } }
-.cc-down:hover .cc-down-arrow, .cc-down:focus-visible .cc-down-arrow { animation: cc-drop 1.1s cubic-bezier(0.5, 0, 0.5, 1) infinite; }
-.cc-down:hover .cc-down-tray, .cc-down:focus-visible .cc-down-tray { animation: cc-tray 1.1s ease infinite; }
 
 /* Platform glows on the landing backdrop: the picture never moves, only the light breathes. */
 .cc-brand-glow { animation: cc-brand-glow 4s ease-in-out infinite; }
@@ -239,6 +210,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .cc-brand-glow, .cc-rise, .cc-pop, .cc-shimmer { animation: none; }
   .cc-story *, .cc-story { transition-duration: 0s !important; transition-delay: 0s !important; }
-  .cc-load *, .cc-cut *, .cc-down * { animation: none !important; transition-duration: 0s !important; transition-delay: 0s !important; }
+  .cc-glide *, .cc-lift *, .cc-vortex-bar { animation: none !important; transition-duration: 0s !important; transition-delay: 0s !important; }
   .cc-faq::details-content, .cc-faq-icon { transition: none; }
 }

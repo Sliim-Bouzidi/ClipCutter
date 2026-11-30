@@ -84,15 +84,5 @@ export default function StoryButton(props: AsButton | AsLink) {
   );
 }
 
-/** Icons for the knobs (stroke, currentColor). */
-const svg = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round",
-  strokeLinejoin: "round", "aria-hidden": true } as const;
-export const ScissorsIcon = () => (
-  <svg {...svg}><circle cx="6" cy="6" r="3" /><path d="M8.12 8.12 20 20" /><circle cx="6" cy="18" r="3" /><path d="M8.12 15.88 20 4" /></svg>
-);
-export const DownloadIcon = () => (
-  <svg {...svg}><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>
-);
-export const SearchIcon = () => (
-  <svg {...svg}><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
-);
+/** Knob icons: Solar Linear, like the rest of the app's buttons. */
+export { DownloadIcon, ScissorsIcon, SearchIcon } from "./solar/linear";
