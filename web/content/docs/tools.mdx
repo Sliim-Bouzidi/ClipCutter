@@ -1,0 +1,104 @@
+---
+title: Tool reference
+description: The three tools the MCP server exposes.
+---
+
+Times can be seconds (`754.5`) or `m:ss` / `h:mm:ss` (`12:34`, `1:02:03.5`).
+Every tool returns JSON. When something goes wrong (a bad link, a clip that is too long, a rate limit), the
+result is marked as an error and `error` says why in plain words.
+
+## probe_video
+
+Looks up a link: what it is, how long it is and which qualities it can be cut in.
+
+| Argument | Type   | Description                                                               |
+| -------- | ------ | ------------------------------------------------------------------------- |
+| `url`    | string | A Kick, Twitch or YouTube video, VOD, clip or live stream link. Required. |
+
+```json title="Result"
+{
+  "site": "twitch",
+  "title": "Saturday stream",
+  "uploader": "somestreamer",
+  "duration": 14523.0,
+  "is_live": false,
+  "seekable": true,
+  "qualities": ["1080p60", "720p60", "480p30"],
+  "thumbnail": "https://...",
+  "limits": { "max_clip_seconds": 180, "max_total_seconds": 600, "max_clips": 10 }
+}
+```
+
+`duration` is in seconds (missing when unknown). A live stream keeps growing after the lookup.
+
+## cut_clip
+
+Cuts one clip (`start` and `end`) or several (`clips`) from a link. It waits up to about 30 seconds, so short
+clips often come back finished with their download links. Otherwise call `get_clip_status` with the `clip_id`.
+
+| Argument  | Type             | Description                                                        |
+| --------- | ---------------- | ------------------------------------------------------------------ |
+| `url`     | string           | The link. Required.                                                |
+| `start`   | string or number | Start time of a single clip.                                       |
+| `end`     | string or number | End time of a single clip.                                         |
+| `name`    | string           | Optional file name of a single clip.                               |
+| `clips`   | array            | Several clips instead of `start`/`end` (see below).                |
+| `quality` | string           | For example `1080p60` or `720p30`. Defaults to the best available. |
+
+Each item of `clips` takes `start`, `end` and `name`, plus:
+
+- `last`: live streams only, the last N seconds (5 to 600) instead of `start`/`end`.
+- `combine_with_next`: `true` joins this clip and the next one into one file.
+
+```json title="Example: two clips"
+{
+  "url": "https://kick.com/somestreamer/videos/1a2b3c",
+  "clips": [
+    { "start": "1:02:10", "end": "1:03:00", "name": "the play" },
+    { "start": "2:15:00", "end": "2:16:30", "name": "reaction" }
+  ]
+}
+```
+
+Returns the same object as `get_clip_status`.
+
+## get_clip_status
+
+The status of a cut started with `cut_clip`. It waits up to about 30 seconds for the cut to finish before answering.
+
+| Argument  | Type   | Description                                     |
+| --------- | ------ | ----------------------------------------------- |
+| `clip_id` | string | The `clip_id` returned by `cut_clip`. Required. |
+
+```json title="While it's working"
+{
+  "clip_id": "9f8e...",
+  "status": "running",
+  "progress": 0.45,
+  "stage": "Cutting clip 1 of 2",
+  "next": "Call get_clip_status again."
+}
+```
+
+```json title="When it's done"
+{
+  "clip_id": "9f8e...",
+  "status": "done",
+  "title": "Saturday stream",
+  "quality": "1080p60",
+  "files": [
+    {
+      "name": "the play",
+      "download_url": "https://clip-cutter.app/api/files/9f8e.../01_the_play.mp4?exp=...&sig=...&dl=1",
+      "duration": 50.0,
+      "width": 1920,
+      "height": 1080,
+      "fps": 60,
+      "size": 41234567
+    }
+  ],
+  "expires_in_seconds": 3600
+}
+```
+
+`status` is `queued` (with `queue_position`), `running`, `done`, or `error` (with `error`).

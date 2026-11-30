@@ -253,6 +253,12 @@ def validate_clips(clips: list[ClipIn], duration: float | None) -> list[dict]:
 
 @app.post("/api/jobs")
 async def create_job(body: JobIn, request: Request):
+    return await start_job(body, request)
+
+
+async def start_job(body: JobIn, request: Request, captcha: bool = True):
+    """Validate and enqueue a cut. `captcha=False` is for the MCP endpoint (agents can't solve one);
+    the per-IP limits below apply either way."""
     src = store.get_json(f"source:{body.source_id}")
     if not src:
         raise HTTPException(404, "This link expired; paste it again.")
@@ -269,7 +275,7 @@ async def create_job(body: JobIn, request: Request):
                                          "once the stream ends.")
 
     ip = client_ip(request)
-    if not await turnstile.verify(body.turnstile_token, ip):
+    if captcha and not await turnstile.verify(body.turnstile_token, ip):
         raise HTTPException(403, "Captcha check failed. Please retry.")
 
     r = store.get_redis()
@@ -363,3 +369,9 @@ def get_file(job_id: str, filename: str, exp: int, sig: str, dl: int = 0):
         # Stored as "01_<name>.mp4" (unique per job); the user gets just "<name>.mp4".
         return FileResponse(path, media_type=media, filename=re.sub(r"^\d{2}_", "", filename))
     return FileResponse(path, media_type=media, headers={"Cache-Control": "private, max-age=600"})
+
+
+# Imported last: the MCP endpoint reuses the routes above.
+from .mcp_server import router as _mcp_router  # noqa: E402
+
+app.include_router(_mcp_router)

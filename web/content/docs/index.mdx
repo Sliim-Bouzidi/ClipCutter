@@ -1,0 +1,27 @@
+---
+title: Clip Cutter
+description: Cut exact clips from Kick, Twitch and YouTube links, in the browser or from your AI agent.
+---
+
+Clip Cutter turns a link and two timestamps into an MP4. Paste a Kick, Twitch or YouTube link
+(a VOD, a replay, a clip or a stream that is still live), pick a start and an end, and download the clip.
+No account, no upload, no editor.
+
+## Two ways to use it
+
+- **In the browser** at [clip-cutter.app](https://clip-cutter.app): paste a link, pick the times on the video, press Cut.
+- **From an AI agent** (Claude Code, Codex, Cursor or any other MCP client): connect the
+  [MCP server](/docs/mcp) and ask for a clip in plain words, for example
+  *"cut 1:02:10 to 1:03:00 from https://www.twitch.tv/videos/123 in 1080p"*.
+
+## What you get
+
+- Exact cuts in the quality you pick, up to 1080p60.
+- Several clips from one link in one go, each as its own file or joined together.
+- Download links that last an hour. Nothing is kept after that.
+
+<Cards>
+  <Card title="Connect the MCP server" href="/docs/mcp" description="Copy-paste setup for Claude Code, Codex and Cursor." />
+  <Card title="Tool reference" href="/docs/tools" description="probe_video, cut_clip and get_clip_status." />
+  <Card title="Limits" href="/docs/limits" description="Clip length, rate limits and how long files are kept." />
+</Cards>

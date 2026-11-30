@@ -34,6 +34,15 @@
 		}
 	}
 
+	# MCP endpoint for AI agents (served by the API at /api/mcp).
+	handle /mcp {
+		rewrite * /api/mcp
+		reverse_proxy api:8000 {
+			lb_try_duration 30s
+			lb_try_interval 250ms
+		}
+	}
+
 	handle {
 		reverse_proxy web:3000 {
 			# During a deploy the container restarts for a few seconds: wait and retry instead of a 502.

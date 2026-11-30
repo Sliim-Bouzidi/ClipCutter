@@ -1,0 +1,73 @@
+---
+title: MCP server
+description: Let Claude Code, Codex, Cursor and other AI agents cut clips for you.
+---
+
+Clip Cutter has an [MCP](https://modelcontextprotocol.io) server, so an AI agent can look up a link,
+cut clips and hand you the download links without opening the site.
+It is a remote server: nothing to install, no account, no API key.
+
+```txt title="Server URL"
+https://clip-cutter.app/mcp
+```
+
+## Claude Code
+
+```bash
+claude mcp add --transport http clip-cutter https://clip-cutter.app/mcp
+```
+
+Add `--scope user` to have it in every project. Check it with `claude mcp list`, or `/mcp` inside Claude Code.
+
+## Codex
+
+Add this to `~/.codex/config.toml`:
+
+```toml title="~/.codex/config.toml"
+[mcp_servers.clip-cutter]
+url = "https://clip-cutter.app/mcp"
+```
+
+## Cursor
+
+Add this to `.cursor/mcp.json` in your project, or to `~/.cursor/mcp.json` for every project:
+
+```json title=".cursor/mcp.json"
+{
+  "mcpServers": {
+    "clip-cutter": {
+      "url": "https://clip-cutter.app/mcp"
+    }
+  }
+}
+```
+
+## Other clients
+
+Any client that supports remote MCP servers (Streamable HTTP) works with the URL above. A client that only
+runs local (stdio) servers, like Claude Desktop's config file, can reach it through
+[`mcp-remote`](https://www.npmjs.com/package/mcp-remote):
+
+```json
+{
+  "mcpServers": {
+    "clip-cutter": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://clip-cutter.app/mcp"]
+    }
+  }
+}
+```
+
+## Try it
+
+Ask your agent something like:
+
+> Cut 12:30 to 13:15 from https://www.youtube.com/watch?v=... and give me the download link.
+
+The agent calls [`probe_video`](/docs/tools#probe_video), then [`cut_clip`](/docs/tools#cut_clip), then
+[`get_clip_status`](/docs/tools#get_clip_status) until the clip is ready, and replies with the MP4 link.
+
+<Callout title="Only clip what you're allowed to">
+  The same [Terms of Use](/terms) apply as on the site: only clip content you own or have permission to use.
+</Callout>

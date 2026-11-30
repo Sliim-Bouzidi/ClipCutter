@@ -15,6 +15,9 @@ async function proxy(req: NextRequest, ctx: RouteContext<"/api/[...path]">) {
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
   }
+  // So the API can build absolute links (the MCP endpoint returns download URLs).
+  headers.set("x-forwarded-host", req.headers.get("x-forwarded-host") || req.headers.get("host") || req.nextUrl.host);
+  headers.set("x-forwarded-proto", req.nextUrl.protocol.replace(":", ""));
   const init: RequestInit = { method: req.method, headers, cache: "no-store", redirect: "manual" };
   if (req.method !== "GET" && req.method !== "HEAD") init.body = await req.text();
   let upstream: Response;

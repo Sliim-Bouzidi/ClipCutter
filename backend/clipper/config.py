@@ -61,6 +61,9 @@ class Settings:
     # Abuse protection
     turnstile_site_key: str = field(default_factory=lambda: _str("TURNSTILE_SITE_KEY", ""))
     turnstile_secret_key: str = field(default_factory=lambda: _str("TURNSTILE_SECRET_KEY", ""))
+    # The MCP endpoint (/mcp) for AI agents. It skips the captcha (agents can't solve one), so it can be
+    # switched off; the per-IP limits apply to it like to the site.
+    mcp_enabled: bool = field(default_factory=lambda: _bool("MCP_ENABLED", True))
     client_ip_header: str = field(default_factory=lambda: _str("CLIENT_IP_HEADER", "x-forwarded-for"))
 
     # Legal
