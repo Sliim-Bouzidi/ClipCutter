@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
+import { SiteNav } from "@/components/SiteNav";
 import UpdateBanner from "@/components/UpdateBanner";
 
 const SOURCE_URL = process.env.NEXT_PUBLIC_SOURCE_URL || "https://github.com/Sliim-Bouzidi/ClipCutter";
@@ -12,15 +13,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
         <Link href="/" aria-label="Clip Cutter home">
           <Logo />
         </Link>
-        <nav className="flex items-center gap-1 text-sm">
-          <span className="mr-3 hidden text-xs text-zinc-500 md:inline">Kick · Twitch · YouTube</span>
-          <Link href="/docs/mcp" className="rounded-md px-2.5 py-1.5 font-medium text-zinc-300 transition hover:bg-white/5 hover:text-brand">
-            MCP
-          </Link>
-          <Link href="/docs" className="rounded-md px-2.5 py-1.5 font-medium text-zinc-300 transition hover:bg-white/5 hover:text-brand">
-            Docs
-          </Link>
-        </nav>
+        <SiteNav />
       </header>
       <UpdateBanner />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16">{children}</main>
