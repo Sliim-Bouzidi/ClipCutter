@@ -5,7 +5,7 @@ import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type 
 import { cleanTimeInput, formatBytes, formatTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
 import { ClipShareButton } from "./Share";
-import YouTubeScrubber from "./YouTubeScrubber";
+import VideoPicker, { type PickerMedia } from "./picker/VideoPicker";
 import QuickClipMenu from "./QuickClipMenu";
 import Turnstile from "./Turnstile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
@@ -318,20 +318,16 @@ export default function Cutter() {
   const quickOk = !!source && source.seekable && !submitting && !busyJob && (!needsCaptcha || !!token);
 
   // Optional: pick the times on the video itself (YouTube's own player). Typing them stays the default.
-  const canPick = !!source?.video_id && source.site === "youtube" && source.seekable && !embedError && !!videoLength;
+  // The player that can show this source: YouTube's or Twitch's own, or the page's for Kick's stream.
+  const media: PickerMedia | null = !source?.player ? null
+    : source.player === "youtube" && source.video_id
+      ? { kind: "youtube", videoId: source.video_id, live: !!source.youtube_live, streamStart: source.stream_start ?? null }
+    : source.player === "twitch" && source.video_id ? { kind: "twitch", videoId: source.video_id }
+    : source.player === "hls" && source.stream_url ? { kind: "hls", url: source.stream_url }
+    : null;
+  const canPick = !!media && !!source?.seekable && !embedError;
   const scrubber = canPick && picking;
   const activeRow = rows.find((r) => r.id === activeId) ?? rows[0];
-  // When the picker opens on an empty first clip, give it a starting range so there are dots to drag: the
-  // first 30 s of a video, or for a live stream the 30 s before where it is now.
-  useEffect(() => {
-    if (!picking || !source?.video_id || !source.seekable || !source.duration) return;
-    const len = source.duration;
-    const [s, e] = source.is_live ? [Math.max(source.live_window_start ?? 0, len - 30), len] : [0, Math.min(30, len)];
-    setRows((rs) => rs.map((r, i) => (i === 0 && !r.start.trim() && !r.end.trim()
-      ? { ...r, start: ft(Math.floor(s)), end: ft(Math.floor(e)) } : r)));
-    // Only when the picker is opened (or a new video loaded with it open).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picking, source?.source_id]);
 
   /** Sends one job and follows it; finished clips go into "Your clips". */
   async function submitJob(clips: unknown[], sigs: string[]) {
@@ -481,12 +477,12 @@ export default function Cutter() {
         </section>
       )}
 
-      {scrubber && source?.video_id && videoLength && (
-        <YouTubeScrubber
-          videoId={source.video_id}
+      {scrubber && media && (
+        <VideoPicker
+          key={source?.source_id}
+          media={media}
           length={videoLength}
-          live={!!source.youtube_live}
-          streamStart={source.stream_start ?? null}
+          live={!!source?.is_live}
           earliest={earliestStart}
           start={pt(activeRow.start)}
           end={pt(activeRow.end)}
