@@ -28,14 +28,14 @@
 .docs-prose { color: #c9ccd3; font-size: 15px; line-height: 1.75; }
 .docs-prose :where(h2, h3) { color: #fff; font-weight: 600; letter-spacing: -0.01em; scroll-margin-top: 5.5rem; }
 .docs-prose :where(h2) { margin-top: 3rem; font-size: 1.5rem; }
-/* Links: no underline, a light-yellow highlighter stroke behind the words (three hand-drawn shapes). */
+/* Links: no underline, a thick light-yellow marker band under the lower part of the words (three hand-drawn shapes). */
 .docs-prose :where(a):not(:where([class~="not-prose"] *)) {
   color: #fff; font-weight: 500; text-decoration: none; padding: 0 0.15em; margin: 0 -0.05em;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1 9 C18 6 40 10 62 7 S90 8 99 6 L98 16 C80 18 55 14 33 17 S8 17 2 15 Z' fill='%23fde68a' fill-opacity='.42'/%3E%3C/svg%3E") no-repeat 0 85% / 100% 70%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 3 C20 1 45 4 70 2 S95 3 100 1 L99 18 C75 19 50 17 25 19 S5 18 1 19 Z' fill='%23fde68a' fill-opacity='.55'/%3E%3C/svg%3E") no-repeat 0 80% / 100% 0.5em;
   -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: filter 0.2s;
 }
-.docs-prose :where(p, li, td) a:nth-of-type(3n+2) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M2 7 C25 9 48 5 70 8 S93 6 98 8 L99 17 C74 15 52 19 28 16 S7 18 1 16 Z' fill='%23fde68a' fill-opacity='.42'/%3E%3C/svg%3E"); }
-.docs-prose :where(p, li, td) a:nth-of-type(3n) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1 8 C14 10 37 6 58 9 S88 5 99 9 L97 15 C78 19 60 15 40 18 S12 15 3 17 Z' fill='%23fde68a' fill-opacity='.42'/%3E%3C/svg%3E"); }
+.docs-prose :where(p, li, td) a:nth-of-type(3n+2) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1 2 C25 4 50 1 75 3 S96 1 99 3 L100 17 C80 19 55 18 30 19 S8 17 0 18 Z' fill='%23fde68a' fill-opacity='.55'/%3E%3C/svg%3E"); }
+.docs-prose :where(p, li, td) a:nth-of-type(3n) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 2 C15 3 40 1 60 3 S90 2 100 3 L98 19 C78 17 58 19 38 18 S10 19 2 17 Z' fill='%23fde68a' fill-opacity='.55'/%3E%3C/svg%3E"); }
 .docs-prose :where(a):hover { filter: brightness(1.35) saturate(1.2); }
 .docs-prose :where(h1, h2, h3, h4) a { color: inherit; font-weight: inherit; text-decoration: none; background: none !important; padding: 0; margin: 0; }
 .docs-prose :where(:not(pre) > code) {
