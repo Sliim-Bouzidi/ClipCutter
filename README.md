@@ -16,7 +16,7 @@ Free, open-source clip cutter for **Kick, Twitch and YouTube**, including stream
 Paste a link, pick the seconds, get an exact MP4 (H.264 + AAC, up to 1080p60) that opens in CapCut, Premiere
 and other editors. Use the hosted site or run your own copy with Docker.
 
-**Use it now: [clipcutter.swedencentral.cloudapp.azure.com](https://clipcutter.swedencentral.cloudapp.azure.com)**
+**Use it now: [clip-cutter.app](https://clip-cutter.app)**
 
 <table>
   <tr>
@@ -179,6 +179,18 @@ It prints the site URL (`https://clipcutter.<region>.cloudapp.azure.com`, a free
 Follow the first boot with `ssh -i ~/.ssh/clipcutter azureuser@<ip>` then
 `tail -f /var/log/clipcutter-install.log`. If your student subscription refuses `italynorth`, set
 `location = "francecentral"` (or `westeurope`). `terraform destroy` removes everything.
+
+**Your own domain** (e.g. a free one from the GitHub Student Pack): add an `A` record for it pointing at the
+VM's IP, and a `www` `CNAME` to the Azure name. Once they resolve, set these in the server's `.env` (and in the
+`ENV_PROD` secret, if you use it, or the next deploy brings the old ones back):
+
+```
+DOMAIN=clip-cutter.app
+REDIRECT_FROM=www.clip-cutter.app, clipcutter.swedencentral.cloudapp.azure.com
+```
+
+Caddy gets a certificate for every name, and the others redirect to `DOMAIN` permanently, so old links keep
+working.
 
 To save credit, stop the VM from the portal (**Stop**, which deallocates it); shutting down from inside Linux
 keeps billing.
