@@ -18,11 +18,11 @@ resource "azurerm_federated_identity_credential" "github" {
     main         = "${var.github_oidc_subject_prefix}:ref:refs/heads/main"
     pull-request = "${var.github_oidc_subject_prefix}:pull_request"
   }
-  name      = "github-${each.key}"
-  parent_id = azurerm_user_assigned_identity.github.id
-  audience  = ["api://AzureADTokenExchange"]
-  issuer    = "https://token.actions.githubusercontent.com"
-  subject   = each.value
+  name                      = "github-${each.key}"
+  user_assigned_identity_id = azurerm_user_assigned_identity.github.id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = "https://token.actions.githubusercontent.com"
+  subject                   = each.value
 }
 
 # See the resources (not the secret values: that is Key Vault's data plane, which Reader does not cover).
