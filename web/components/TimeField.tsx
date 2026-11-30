@@ -40,7 +40,8 @@ export default function TimeField({ label, value, invalid, onCommit }: {
     const next = [...parts] as Parts;
     next[i] = digits;
     setParts(next);
-    if (digits.length === WIDTH[i] && i < 3) refs.current[i + 1]?.select();
+    // Full: go on to the next part (focus, which also selects it, see onFocus).
+    if (digits.length === WIDTH[i] && i < 3) refs.current[i + 1]?.focus();
   }
   function step(i: number, delta: number) {
     const next = [...parts] as Parts;
@@ -71,6 +72,15 @@ export default function TimeField({ label, value, invalid, onCommit }: {
               aria-label={["Hours", "Minutes", "Seconds", "Tenths"][i]}
               onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => set(i, e.target.value)}
+              onPaste={(e) => {
+                // A whole time pasted ("4:00:00", "1:02:03.5") fills every part, not just this one.
+                const pasted = e.clipboardData.getData("text").trim();
+                if (!/^\d{1,3}(:\d{1,2}){1,2}([.,]\d+)?$/.test(pasted)) return;
+                e.preventDefault();
+                const next = split(pasted.replace(",", "."));
+                setParts(next);
+                onCommit(text(next));
+              }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowUp" || e.key === "ArrowDown") {
                   e.preventDefault();
@@ -79,10 +89,10 @@ export default function TimeField({ label, value, invalid, onCommit }: {
                   e.currentTarget.blur();
                 } else if (e.key === "ArrowRight" && e.currentTarget.selectionStart === v.length && i < 3) {
                   e.preventDefault();
-                  refs.current[i + 1]?.select();
+                  refs.current[i + 1]?.focus();
                 } else if (e.key === "ArrowLeft" && e.currentTarget.selectionStart === 0 && i > 0) {
                   e.preventDefault();
-                  refs.current[i - 1]?.select();
+                  refs.current[i - 1]?.focus();
                 }
               }}
               className={`${WIDTH[i] === 2 ? "w-[2.1ch]" : "w-[1.1ch]"} rounded bg-transparent p-0 text-center outline-none
