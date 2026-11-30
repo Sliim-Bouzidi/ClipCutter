@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { ClipPlayer } from "@/components/ClipPlayer";
 import CutAgainButton from "@/components/CutAgainButton";
 import { ClipShareButton } from "@/components/Share";
-import { DownloadButton } from "@/components/ActionButtons";
+import { DownloadIcon } from "@/components/solar/linear";
+import StoryButton from "@/components/StoryButton";
 import type { Output } from "@/lib/api";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { formatBytes } from "@/lib/time";
@@ -91,7 +92,8 @@ async function SharedClip({ params }: Props) {
         </div>
         <div className="flex shrink-0 gap-2">
           <ClipShareButton path={`/c/${id}/${n}`} name={clip.name} />
-          <DownloadButton href={`${clip.url}&dl=1`} download={clip.file.replace(/^\d+_/, "")} label="Download" />
+          <StoryButton href={`${clip.url}&dl=1`} download={clip.file.replace(/^\d+_/, "")} label="Download"
+            hoverLabel="Save it" icon={<DownloadIcon />} />
         </div>
       </div>
     </article>
