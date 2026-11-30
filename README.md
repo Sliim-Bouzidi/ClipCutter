@@ -42,6 +42,9 @@ docker compose up --build
 Open http://localhost:3000. To generate a `SECRET_KEY`:
 `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
+> Port 3000 is for local use only: the Next.js proxy trusts `X-Forwarded-For`, so don't expose it to the
+> internet. In production Caddy sits in front and sets the real client IP.
+
 ## How it works
 
 Only the needed seconds are downloaded (`yt-dlp --download-sections`), then re-encoded frame-accurately with
@@ -125,13 +128,6 @@ flowchart TD
 | Twitch | Paste the channel URL. If the streamer keeps past broadcasts, the in-progress archive VOD is used. If not, the UI explains that it can't be clipped yet. |
 | YouTube | yt-dlp can't cut part of a live YouTube stream, so `youtube_live.py` reads YouTube's live HLS playlist (5 s segments with timestamps) and downloads only the segments needed. How far back that reaches depends on the server's IP: measured **~30 s from the Azure server** (with cookies), ~1 h from a home connection. The page shows the real "Clip from" time. Anything older: clip the replay once the stream ends (then it's a normal video). |
 
-## Quick start (local)
-
-See [Run it locally](#run-it-locally-3-commands) at the top.
-
-> Port 3000 is for local use only. The Next.js proxy trusts the `X-Forwarded-For` header, so don't expose it
-> directly to the internet. Use the production setup below, where Caddy sets the client IP.
-
 ## Configuration (`.env`)
 
 All settings live in `.env` (template: [`.env.example`](.env.example)). The most important ones:
@@ -172,7 +168,7 @@ ssh-keygen -t ed25519 -f ~/.ssh/clipcutter -N ""          # the key for SSH and 
 cp terraform.tfvars.example terraform.tfvars
 # fill in terraform.tfvars:
 #   subscription_id = (az account show --query id -o tsv)
-#   email           = you@esprit.tn
+#   email           = you@example.com
 #   ssh_public_key  = (cat ~/.ssh/clipcutter.pub)
 terraform init
 terraform apply
@@ -280,66 +276,6 @@ Also create an environment named `production` (Settings → Environments); add r
 want to approve each deployment. Tip: make the two `clipcutter-*` packages public on GitHub (Packages →
 package settings) so a fresh server can pull them without logging in; `install.sh` then skips building.
 Dependabot (`.github/dependabot.yml`) proposes weekly updates for actions, Python, npm and base images.
-
-## Deploy for free on Oracle Cloud (about 15 minutes)
-
-1. Sign up at [cloud.oracle.com](https://www.oracle.com/cloud/free/) (Always Free; a card is asked for
-   verification only).
-2. **Create a VM:** Compute → Instances → Create. Image **Ubuntu 24.04**, shape **Ampere VM.Standard.A1.Flex**
-   with **4 OCPUs / 24 GB** (all within Always Free). Add your SSH key, create it, note the **public IP**.
-   If it says "out of capacity", retry later or pick another availability domain.
-3. **Open the ports:** on the instance page → Subnet → Security List → Add Ingress Rules: source `0.0.0.0/0`,
-   TCP, destination ports `80,443`.
-4. **SSH in and run one command** (use your email; it's for the HTTPS certificate and the takedown contact):
-
-   ```bash
-   ssh ubuntu@YOUR_PUBLIC_IP
-   curl -fsSL https://raw.githubusercontent.com/Sliim-Bouzidi/ClipCutter/main/deploy/install.sh | bash -s -- you@example.com
-   ```
-
-   It installs Docker, opens the server firewall, writes `.env` with a new random `SECRET_KEY`, and starts
-   everything with HTTPS at `https://YOUR-IP-WITH-DASHES.sslip.io` (no domain needed). Add your own domain as a
-   second argument once its DNS points at the server. Run the same command again to update.
-
-## Deploying on a VPS
-
-1. Get a VPS (4+ vCPU recommended; encoding 1080p60 is CPU-heavy) with Docker installed, and point a DNS
-   `A` record (e.g. `clips.example.com`) at it. Open ports 80 and 443.
-2. Clone the repo, `cp .env.example .env`, and set `SECRET_KEY`, `DOMAIN`, `ACME_EMAIL` and `CONTACT_EMAIL`.
-3. Start:
-
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-   ```
-
-   Caddy gets a TLS certificate automatically. In this mode only Caddy is reachable from outside; `web` and
-   `api` stay on the internal network.
-4. Optional: enable Turnstile (create a widget at dash.cloudflare.com → Turnstile, then put both keys in `.env`
-   and `docker compose ... up -d`).
-5. Logs: `docker compose logs -f worker api`.
-
-Prebuilt images: the CD workflow pushes `ghcr.io/sliim-bouzidi/clipcutter-backend` and `-web` on every push to
-`main`. To use them instead of building on the server, set `IMAGE_PREFIX=ghcr.io/sliim-bouzidi/clipcutter` and
-`IMAGE_TAG=latest` in `.env`, then run `docker compose pull`.
-
-### Read this before going public
-
-- **Datacenter IPs get blocked.** YouTube in particular often answers VPS IPs with "Sign in to confirm you're
-  not a bot"; Kick and Twitch can also return 403s. Mitigations, configured in `.env`:
-  - `YTDLP_COOKIES_FILE`: export a Netscape `cookies.txt` from a **throwaway** account. That account can get
-    flagged.
-  - `YTDLP_PROXY`: a residential or rotating proxy. It works best but costs money per GB.
-  - Keep yt-dlp up to date (next section).
-
-  Expect breakage anyway: sites change, and a free public downloader is a moving target.
-- **Bandwidth.** A 30 s 1080p60 clip is about 15 MB to deliver, plus roughly 2–3× that downloaded from the
-  source (padding and the original bitrate). 1,000 clips a day is around 50–60 GB a month of traffic. Pick a VPS
-  with generous or unmetered bandwidth, and lower `MAX_HEIGHT`, `JOBS_PER_HOUR_PER_IP` or `MAX_QUEUE_SIZE` if needed.
-- **Legal.** The app ships with Terms of Use (users must own or have the rights to what they clip), a
-  DMCA/takedown page and a privacy note. Set `CONTACT_EMAIL` to a mailbox you actually read, and act on
-  takedown requests. Have the texts reviewed for your jurisdiction.
-- **Abuse.** Keep the rate limits, enable Turnstile if bots show up, and consider putting the site behind
-  Cloudflare (then set `CLIENT_IP_HEADER=cf-connecting-ip` and firewall the origin to Cloudflare IPs only).
 
 ## Updating yt-dlp
 
