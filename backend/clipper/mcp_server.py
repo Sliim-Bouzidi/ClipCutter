@@ -24,9 +24,9 @@ JOB_WAIT_SECONDS = 30
 
 INSTRUCTIONS = (
     "Clip Cutter cuts exact clips from Kick, Twitch and YouTube links (VODs, replays and live streams) "
-    "and returns MP4 download links. Call probe_video first to see the title, length and qualities, "
+    "and returns MP4 download links and a share link (the clip's page on the site) for each clip. Call probe_video first to see the title, length and qualities, "
     "then cut_clip with start/end times, then get_clip_status until status is 'done'. Times are seconds "
-    "or h:mm:ss. Download links expire after about an hour."
+    "or h:mm:ss. Download and share links expire after about an hour."
 )
 
 _CLIP_PROPS = {
@@ -70,7 +70,7 @@ TOOLS = [
     {
         "name": "get_clip_status",
         "description": "Status of a cut started with cut_clip. Waits up to ~30 s for it to finish. When status is "
-                       "'done', 'files' holds the MP4 download links.",
+                       "'done', 'files' holds each clip's MP4 download_url and share_url (its page on the site, to share).",
         "inputSchema": {"type": "object", "required": ["clip_id"], "properties": {
             "clip_id": {"type": "string", "description": "The clip_id returned by cut_clip."},
         }},
@@ -152,8 +152,10 @@ async def _status(job_id: str, request: Request, wait: float) -> dict:
         out["files"] = [{
             "name": o.get("name"),
             "download_url": _abs(request, o["url"] + "&dl=1"),
+            # The clip's own page on the site (watch, download, share), the link people share.
+            "share_url": _abs(request, f"/c/{job_id.strip()}/{i}"),
             **{k: o.get(k) for k in ("duration", "width", "height", "fps", "size")},
-        } for o in data.get("outputs") or []]
+        } for i, o in enumerate(data.get("outputs") or [], start=1)]
         if data.get("expires_at"):
             out["expires_in_seconds"] = max(0, int(data["expires_at"]) - store.now())
     return out
