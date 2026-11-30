@@ -103,16 +103,27 @@ export default function YouTubeScrubber({
   }, [live, streamStart]);
   const toClock = useCallback((t: number) => t + (offset.current ?? 0), []);
   const toPlayer = useCallback((t: number) => t - (offset.current ?? 0), []);
-  // The player's event handlers are set once; they reach the current functions through these.
-  const measureRef = useRef(measure);
-  measureRef.current = measure;
-  const toPlayerRef = useRef(toPlayer);
-  toPlayerRef.current = toPlayer;
 
-  // A player that hasn't started yet ignores seeks (a live one jumps back to live when it starts), and before
-  // it plays a live player can't tell its clock. So the first seek starts it, and the jump happens once it
-  // plays (see onStateChange); it then pauses on that frame unless Preview is running.
+  // A player that hasn't started yet ignores seeks (a live one jumps back to live when it starts), and a live
+  // player can only be sent somewhere once its clock offset is known: its own clock can be far from the
+  // stream's (35,144,004 s on a 24/7 stream, 2026-11-30), so a seek with an unknown offset lands nowhere and it
+  // falls back to live. So the seek waits here; the player is started, and the jump happens as soon as the
+  // offset is known (applyPending). It then pauses on that frame unless Preview is running.
   const pendingSeek = useRef<number | null>(null);
+  const applyPending = useCallback(() => {
+    const p = player.current;
+    const t = pendingSeek.current;
+    if (!p || t === null) return;
+    const state = p.getPlayerState();
+    if (state !== 1 && state !== 2) return; // not showing a frame yet
+    if (live && offset.current === null) measure();
+    if (live && offset.current === null) return; // still unknown: try again on the next tick
+    pendingSeek.current = null;
+    p.seekTo(Math.max(0, toPlayer(t)), true);
+    if (playUntil.current === null) p.pauseVideo();
+  }, [live, measure, toPlayer]);
+  const applyPendingRef = useRef(applyPending);
+  applyPendingRef.current = applyPending;
 
   useEffect(() => {
     let cancelled = false;
@@ -130,14 +141,7 @@ export default function YouTubeScrubber({
         events: {
           onReady: () => !cancelled && setReady(true),
           onStateChange: (e: { data: number }) => {
-            const p = player.current;
-            if (e.data === YT.PlayerState.PLAYING && p && pendingSeek.current !== null) {
-              const t = pendingSeek.current;
-              pendingSeek.current = null;
-              measureRef.current();
-              p.seekTo(Math.max(0, toPlayerRef.current(t)), true);
-              if (playUntil.current === null) p.pauseVideo();
-            }
+            if (e.data === YT.PlayerState.PLAYING) applyPendingRef.current();
             setPlaying(e.data === YT.PlayerState.PLAYING);
           },
           onError: (e: { data: number }) => {
@@ -170,6 +174,7 @@ export default function YouTubeScrubber({
     const id = setInterval(() => {
       const p = player.current;
       if (!p) return;
+      applyPending();
       if (live && offset.current === null) {
         measure();
         // Still unknown after ~5 s of playing (or paused on a frame): this player can't tell, so say so.
@@ -182,20 +187,21 @@ export default function YouTubeScrubber({
       }
     }, 200);
     return () => clearInterval(id);
-  }, [ready, toClock, live, measure]);
+  }, [ready, toClock, live, measure, applyPending]);
 
   const seek = useCallback((t: number) => {
     const p = player.current;
     if (!p) return;
     const state = p.getPlayerState();
-    if (pendingSeek.current !== null || state === -1 || state === 5) {
-      // Starting (or about to): remember only the latest moment; it is applied once the player plays.
-      if (pendingSeek.current === null) p.playVideo();
+    if (pendingSeek.current !== null || state === -1 || state === 5 || (live && offset.current === null)) {
+      // Can't jump yet: remember only the latest moment; applyPending jumps there when it can.
+      if (state !== 1) p.playVideo();
       pendingSeek.current = t;
+      applyPending();
       return;
     }
     p.seekTo(Math.max(0, toPlayer(t)), true);
-  }, [toPlayer]);
+  }, [toPlayer, live, applyPending]);
 
   // Slider values are milliseconds (native range inputs: smooth on every device). While a dot moves only this
   // component re-renders, and the video stays put; the clip's times (and the rest of the page) update, and the
