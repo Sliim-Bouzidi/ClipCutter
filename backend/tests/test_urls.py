@@ -71,12 +71,12 @@ def test_probe_result_says_how_the_page_can_play_the_source():
     formats = [{"protocol": "m3u8_native", "url": f"https://cdn/{h}.m3u8", "height": h} for h in (160, 360, 480, 720, 1080)]
     kick = _info_to_source(parse_url("https://kick.com/xqc/videos/01a22426-b818-7572-ad81-fc83183561e9"),
                            {"id": "x", "title": "t", "formats": formats}, "u")
-    assert (kick.player, kick.stream_url) == ("hls", "https://cdn/1080.m3u8")
-    # With a master playlist (every quality), that one: the player adapts to the connection.
+    assert (kick.player, kick.stream_url) == ("hls", "https://cdn/720.m3u8")
+    # Not the master playlist, even when there is one: web.kick.com refuses other sites (CORS), the CDN doesn't.
     master = [{**f, "manifest_url": "https://web.kick.com/master.m3u8"} for f in formats]
     kick = _info_to_source(parse_url("https://kick.com/xqc/videos/01a22426-b818-7572-ad81-fc83183561e9"),
                            {"id": "x", "title": "t", "formats": master}, "u")
-    assert kick.stream_url == "https://web.kick.com/master.m3u8"
+    assert kick.stream_url == "https://cdn/720.m3u8"
     # A Twitch clip: a plain file the page's player plays (480p chosen when there is one).
     # Twitch's vertical crops ("portrait-…") are skipped; up to 1080p.
     files = [{"format_id": f"portrait-{h}", "protocol": "https", "url": f"https://clips/p{h}.mp4", "height": h}
