@@ -97,6 +97,8 @@ export type Source = {
   live_window_start?: number | null;
   /** YouTube, still live: when the stream started (epoch seconds), the origin of its clip clock. */
   stream_start?: number | null;
+  /** Still live, replay length unknown (Kick): when the stream went live, epoch seconds (display only). */
+  live_since?: number | null;
   /** "Pick on video": which player can show this source (youtube/twitch: their own embed; hls/file: the
    *  page's own player on stream_url). */
   player?: "youtube" | "twitch" | "hls" | "file" | null;

@@ -427,6 +427,10 @@ export default function Cutter() {
                 <span className="pill font-mono" title="Where the stream's replay is now. It keeps counting.">
                   Live now {ft(Math.floor(videoLength))}
                 </span>
+              ) : source.is_live && source.live_since && nowSec ? (
+                <span className="pill font-mono" title="How long the stream has been live. It keeps counting.">
+                  Live now {formatTime(Math.max(0, Math.floor(nowSec - source.live_since)))}
+                </span>
               ) : source.duration ? <span className="pill">Length {formatTime(source.duration)}</span> : null}
               {zero > 0 && source.duration && (
                 <span className="pill" title="This stream started long ago; YouTube keeps only its recent part. Times here count from the oldest moment it keeps.">
