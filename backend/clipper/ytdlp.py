@@ -333,9 +333,9 @@ def _info_to_source(parsed: ParsedUrl, info: dict, url: str, notice: str | None 
     )
 
 
-# A clip file for the page's own player: clear enough to pick by eye, light enough to load at once (a 30 s
-# clip at 720p is a few MB). The cut keeps the quality chosen for it.
-FILE_PREVIEW_HEIGHT = 720
+# A clip file for the page's own player: the same quality people see on the site (up to 1080p). Clips are
+# short (a 30 s 1080p clip is ~25 MB), and the player streams it as it plays.
+FILE_PREVIEW_HEIGHT = 1080
 
 
 def _light(formats: list[dict], limit: int = FILE_PREVIEW_HEIGHT) -> dict | None:

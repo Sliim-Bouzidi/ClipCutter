@@ -59,9 +59,6 @@ body {
 .cc-brand-glow { animation: cc-brand-glow 4s ease-in-out infinite; }
 .cc-rise { animation: cc-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .cc-pop { animation: cc-pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-/* A slow bob (the sad mascot on the expired-clip page). */
-@keyframes cc-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-.cc-float { animation: cc-float 4.5s ease-in-out infinite; }
 .cc-shimmer {
   background-image: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
   background-size: 200% 100%;
@@ -127,6 +124,6 @@ body {
 .cc-range input.cc-range-red::-moz-range-thumb { background: #ef4444; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cc-brand-glow, .cc-rise, .cc-pop, .cc-shimmer, .cc-float { animation: none; }
+  .cc-brand-glow, .cc-rise, .cc-pop, .cc-shimmer { animation: none; }
   .cc-faq::details-content, .cc-faq-icon { transition: none; }
 }
