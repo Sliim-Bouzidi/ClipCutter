@@ -167,6 +167,21 @@ def resolve_last(clips: list[dict], src: dict, quality: str, available: float | 
     return out
 
 
+def _poster(job_id: str, out_dir: str, fname: str, duration: float) -> dict:
+    """A still from the clip ("01_name.jpg"): the share page's poster and its link preview image.
+
+    Best effort: a clip without one still works, so a failure here never fails the job.
+    """
+    jpg = fname[:-4] + ".jpg"
+    try:
+        pipeline.run(pipeline.preview_args(os.path.join(out_dir, fname), min(1.0, duration / 3),
+                                           os.path.join(out_dir, jpg), width=1280), 30)
+        return {"poster": signing.sign(job_id, jpg)}
+    except Exception:  # noqa: BLE001
+        log.warning("poster for %s/%s failed", job_id, fname, exc_info=True)
+        return {}
+
+
 def cut_task(job_id: str) -> None:
     key = _job_key(job_id)
     r = store.get_redis()
@@ -223,6 +238,7 @@ def cut_task(job_id: str) -> None:
                 "url": signing.sign(job_id, fname),
                 "size": os.path.getsize(os.path.join(out_dir, fname)),
                 **{k: summary[k] for k in ("width", "height", "fps", "duration", "has_audio")},
+                **_poster(job_id, out_dir, fname, summary["duration"]),
             })
             store.update_json(key, outputs=outputs)
         store.update_json(key, status="done", progress=1.0, stage="Done", outputs=outputs,

@@ -269,3 +269,16 @@ def test_newly_exported_cookies_replace_the_jar(tmp_path, monkeypatch):
     # A run that started on the old cookies and finishes later must not bring them back.
     _yt_dlp_saves(running, HEADER + _cookie("SID", "old-account"), time.time() + 5)
     assert "fresh" in open(ytdlp.cookies_copy()).read()
+
+
+@pytest.mark.skipif(not HAVE_FFMPEG, reason="ffmpeg not installed")
+def test_poster_is_capped_at_requested_width_and_never_upscaled(source_video, tmp_path):
+    big = tmp_path / "big.jpg"
+    pipeline.run(pipeline.preview_args(source_video, 1.0, str(big), width=1280), 30)
+    assert pipeline.media_summary(str(big))["width"] == 1280
+    small = tmp_path / "small.jpg"
+    pipeline.run(pipeline.preview_args(source_video, 1.0, str(small)), 30)
+    assert pipeline.media_summary(str(small))["width"] == 640
+    huge = tmp_path / "huge.jpg"  # wider than the source: kept at the source's 1920
+    pipeline.run(pipeline.preview_args(source_video, 1.0, str(huge), width=4000), 30)
+    assert pipeline.media_summary(str(huge))["width"] == 1920

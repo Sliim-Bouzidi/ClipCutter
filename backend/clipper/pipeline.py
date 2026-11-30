@@ -152,9 +152,9 @@ def proxy_args(part: str, out: str) -> list[str]:
             "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out]
 
 
-def preview_args(part: str, offset: float, out: str) -> list[str]:
+def preview_args(part: str, offset: float, out: str, width: int = 640) -> list[str]:
     return [FFMPEG_BIN, "-hide_banner", "-nostdin", "-y", "-ss", f"{offset:.3f}", "-i", part,
-            "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4", out]
+            "-frames:v", "1", "-vf", f"scale='min({width},iw)':-2", "-q:v", "4", out]
 
 
 _TIME_RE = re.compile(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)")

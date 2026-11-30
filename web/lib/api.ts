@@ -108,6 +108,8 @@ export type Output = {
   fps: number;
   duration: number;
   has_audio: boolean;
+  /** A still from the clip (older jobs may not have one). */
+  poster?: string;
 };
 
 export type JobState = {
@@ -118,4 +120,5 @@ export type JobState = {
   outputs: Output[];
   queue_position?: number | null;
   expires_at?: number;
+  title?: string | null;
 };
