@@ -20,3 +20,18 @@ output "github_deploy_settings" {
     Secret:    DEPLOY_SSH_KEY=<the PRIVATE key matching ssh_public_key>
   EOT
 }
+
+output "key_vault_name" {
+  description = "Goes in deploy/prod.env as KEY_VAULT_NAME; secrets are set with az keyvault secret set."
+  value       = azurerm_key_vault.kv.name
+}
+
+output "github_oidc_settings" {
+  description = "GitHub variables for .github/workflows/terraform.yml (Settings > Secrets and variables > Actions)."
+  value       = <<-EOT
+    AZURE_CLIENT_ID=${azurerm_user_assigned_identity.github.client_id}
+    AZURE_TENANT_ID=${data.azurerm_client_config.current.tenant_id}
+    AZURE_SUBSCRIPTION_ID=${var.subscription_id}
+    KEY_VAULT_ADMIN_OBJECT_ID=${local.key_vault_admin}
+  EOT
+}

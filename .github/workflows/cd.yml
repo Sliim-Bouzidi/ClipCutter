@@ -118,31 +118,9 @@ jobs:
         run: |
           ssh server 'mkdir -p /opt/clipcutter/deploy'
           scp docker-compose.yml docker-compose.prod.yml Caddyfile server:/opt/clipcutter/
-          scp deploy/deploy.sh server:/opt/clipcutter/deploy/
-      - name: Write the production settings (only if the ENV_PROD secret is set)
-        env:
-          ENV_PROD: ${{ secrets.ENV_PROD }}
-        # Without ENV_PROD, the .env already on the server (written by deploy/install.sh) stays as it is.
-        run: |
-          if [ -n "$ENV_PROD" ]; then
-            printf '%s\n' "$ENV_PROD" | tr -d '\r' | ssh server 'umask 077; cat > /opt/clipcutter/.env'
-          fi
-      - name: YouTube cookies (only if the YTDLP_COOKIES secret is set)
-        env:
-          YTDLP_COOKIES: ${{ secrets.YTDLP_COOKIES }}
-        # A Netscape cookies.txt from a throwaway Google account: gets past YouTube's bot check from a
-        # datacenter IP. Cookies are scoped by domain, so they are only ever sent to YouTube.
-        run: |
-          if [ -n "$YTDLP_COOKIES" ]; then
-            printf '%s\n' "$YTDLP_COOKIES" | tr -d '\r' | ssh server '
-              set -e
-              mkdir -p /opt/clipcutter/secrets
-              umask 022
-              cat > /opt/clipcutter/secrets/cookies.txt
-              cd /opt/clipcutter
-              sed -i "/^YTDLP_COOKIES_FILE=/d" .env
-              echo "YTDLP_COOKIES_FILE=/secrets/cookies.txt" >> .env'
-          fi
+          # deploy.sh builds .env on the server from prod.env (settings) and Key Vault (secrets, read with
+          # the VM's own managed identity): no application secret passes through GitHub.
+          scp deploy/deploy.sh deploy/render-env.sh deploy/prod.env server:/opt/clipcutter/deploy/
       - name: Deploy (pull, start, health check, rollback on failure)
         env:
           GHCR_TOKEN: ${{ github.token }}
