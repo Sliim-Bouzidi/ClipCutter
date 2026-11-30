@@ -119,9 +119,17 @@ body {
 .cc-glide:not(:disabled):is(:hover, :focus-visible) .cc-glide-right > * { transform: translateX(120%); filter: blur(3px); opacity: 0; }
 .cc-glide[data-busy]:disabled { opacity: 1; cursor: progress; }
 
-/* The spinning bar (checking), and the one-turn spin of an icon (Cut's scissors): turns, blurred while fast. */
-.cc-vortex-bar { display: block; width: 3px; height: 0.8em; border-radius: 9999px; background: currentColor;
-  animation: cc-vortex 0.9s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+/* Load while checking: the two round arrows fade and grow in, then turn steadily (a full turn every 1.6 s),
+   on the GPU so a busy page doesn't make them stutter. */
+@keyframes cc-turn { to { transform: rotate(360deg); } }
+@keyframes cc-turn-in { from { opacity: 0; scale: 0.6; } }
+.cc-turn {
+  will-change: transform;
+  transform-origin: 50% 50%;
+  animation: cc-turn 1.6s linear infinite, cc-turn-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The one-turn spin of an icon (Cut's scissors): turns, blurred while fast. */
 @keyframes cc-vortex {
   0% { transform: rotate(0); filter: blur(0); }
   50% { filter: blur(1.2px); }
@@ -209,6 +217,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .cc-brand-glow, .cc-rise, .cc-pop, .cc-shimmer { animation: none; }
   .cc-story *, .cc-story { transition-duration: 0s !important; transition-delay: 0s !important; }
-  .cc-glide *, .cc-lift *, .cc-vortex-bar { animation: none !important; transition-duration: 0s !important; transition-delay: 0s !important; }
+  .cc-glide *, .cc-lift *, .cc-turn { animation: none !important; transition-duration: 0s !important; transition-delay: 0s !important; }
   .cc-faq::details-content, .cc-faq-icon { transition: none; }
 }
