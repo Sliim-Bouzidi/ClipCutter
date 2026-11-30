@@ -417,14 +417,7 @@ export default function Cutter() {
               </span>
             </button>
           )}
-          {source.thumbnail ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={source.thumbnail} alt="" className="aspect-video w-full rounded-lg object-cover sm:w-64" referrerPolicy="no-referrer" />
-          ) : (
-            <div className="flex aspect-video w-full items-center justify-center rounded-lg bg-white/5 text-sm text-zinc-500 sm:w-64">
-              No thumbnail
-            </div>
-          )}
+          <Thumbnail key={source.thumbnail ?? ""} src={source.thumbnail} />
           <div className="min-w-0 flex-1 space-y-2">
             <div className={`flex flex-wrap items-center gap-2 text-xs ${canPick ? "pr-10" : ""}`}>
               <span className="pill">{SITE_LABEL[source.site]}</span>
@@ -602,6 +595,24 @@ export default function Cutter() {
         </section>
       )}
     </div>
+  );
+}
+
+/** The card's picture: the site's 720p thumbnail, or the placeholder when there is none or it won't load
+ *  (a live channel's preview can vanish when the stream ends). Keyed by URL so a new source retries. */
+function Thumbnail({ src }: { src: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <div className="flex aspect-video w-full items-center justify-center rounded-lg bg-white/5 text-sm text-zinc-500 sm:w-64">
+        No thumbnail
+      </div>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" decoding="async" onError={() => setFailed(true)} referrerPolicy="no-referrer"
+      className="aspect-video w-full rounded-lg bg-white/5 object-cover sm:w-64" />
   );
 }
 
