@@ -80,7 +80,7 @@ export function ClipShareButton({ path, name }: { path: string; name: string }) 
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={8}
+        <DropdownMenu.Content align="end" sideOffset={8} collisionPadding={12}
           className="cc-pop z-50 w-56 rounded-xl border border-white/10 bg-zinc-900/95 p-1.5 text-sm text-zinc-200 shadow-2xl shadow-black/50 backdrop-blur">
           <DropdownMenu.Item className={ITEM} onSelect={() => copy(url)}>
             <span className="grid size-7 place-items-center rounded-full bg-brand/15 text-brand"><LinkIcon /></span>
