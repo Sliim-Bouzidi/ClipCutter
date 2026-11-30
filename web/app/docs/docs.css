@@ -28,15 +28,17 @@
 .docs-prose { color: #c9ccd3; font-size: 15px; line-height: 1.75; }
 .docs-prose :where(h2, h3) { color: #fff; font-weight: 600; letter-spacing: -0.01em; scroll-margin-top: 5.5rem; }
 .docs-prose :where(h2) { margin-top: 3rem; font-size: 1.5rem; }
-/* Links: no underline, a thick light-yellow marker band under the lower part of the words (three hand-drawn shapes). */
-.docs-prose :where(a):not(:where([class~="not-prose"] *)) {
-  color: #fff; font-weight: 500; text-decoration: none; padding: 0 0.15em; margin: 0 -0.05em;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 3 C20 1 45 4 70 2 S95 3 100 1 L99 18 C75 19 50 17 25 19 S5 18 1 19 Z' fill='%23fde68a' fill-opacity='.55'/%3E%3C/svg%3E") no-repeat 0 80% / 100% 0.5em;
+/* Links in the text: a yellow brush stroke over most of the word, ragged ends, dark text on top
+   (three stroke shapes so neighbours differ). Cards and other block links are left alone. */
+.docs-prose :where(p, li, td) a:not(.not-prose) {
+  color: #0a0a0a; font-weight: 600; text-decoration: none; padding: 0 0.3em; margin: 0 -0.1em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M6 9 C40 5 80 8 120 6 C150 4 178 7 195 5 L191 13 L198 19 L192 26 L197 34 C160 37 120 33 80 36 C50 38 26 35 5 37 L10 30 L2 23 L9 16 Z' fill='%23fcd977'/%3E%3C/svg%3E") no-repeat 0 55% / 100% 1.15em;
   -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: filter 0.2s;
 }
-.docs-prose :where(p, li, td) a:nth-of-type(3n+2) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1 2 C25 4 50 1 75 3 S96 1 99 3 L100 17 C80 19 55 18 30 19 S8 17 0 18 Z' fill='%23fde68a' fill-opacity='.55'/%3E%3C/svg%3E"); }
-.docs-prose :where(p, li, td) a:nth-of-type(3n) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 2 C15 3 40 1 60 3 S90 2 100 3 L98 19 C78 17 58 19 38 18 S10 19 2 17 Z' fill='%23fde68a' fill-opacity='.55'/%3E%3C/svg%3E"); }
-.docs-prose :where(a):hover { filter: brightness(1.35) saturate(1.2); }
+.docs-prose :where(p, li, td) a:not(.not-prose):nth-of-type(3n+2) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M3 7 C35 9 75 4 115 7 C150 9 180 5 198 8 L193 15 L199 22 L194 29 L196 35 C165 33 125 37 85 34 C55 32 30 36 7 34 L2 27 L8 21 L1 14 Z' fill='%23fcd977'/%3E%3C/svg%3E"); }
+.docs-prose :where(p, li, td) a:not(.not-prose):nth-of-type(3n) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M8 6 C45 8 85 5 125 8 C155 10 182 6 197 9 L192 16 L197 24 L191 31 C160 36 120 34 82 37 C52 39 28 34 4 36 L9 28 L3 21 L10 13 Z' fill='%23fcd977'/%3E%3C/svg%3E"); }
+.docs-prose :where(p, li, td) a:not(.not-prose):hover { filter: brightness(1.08); }
+.docs-prose :where(p, li, td) a:not(.not-prose) code { background: transparent; color: inherit; padding: 0; }
 .docs-prose :where(h1, h2, h3, h4) a { color: inherit; font-weight: inherit; text-decoration: none; background: none !important; padding: 0; margin: 0; }
 .docs-prose :where(:not(pre) > code) {
   border: 0; border-radius: 6px; background: rgb(255 255 255 / 0.08); color: #e7e9ee;
