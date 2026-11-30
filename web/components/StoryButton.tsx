@@ -48,7 +48,8 @@ export default function StoryButton(props: AsButton | AsLink) {
     disabled:opacity-40 ${className}`;
   const inner = (
     <>
-      <span aria-hidden className={`cc-story-fill absolute inset-0 ${radius}`} />
+      {/* The flood: a circle scaled up from the dot (GPU), clipped to the button here so the bubble stays free. */}
+      <span aria-hidden className={`absolute inset-0 overflow-hidden ${radius}`}><span className="cc-story-fill" /></span>
       <span className="relative grid min-w-0 flex-1 overflow-hidden py-1 pr-4 text-left">
         <span className="cc-story-out col-start-1 row-start-1 truncate">{label}</span>
         <span aria-hidden className="cc-story-in col-start-1 row-start-1 truncate">{hoverLabel}</span>
