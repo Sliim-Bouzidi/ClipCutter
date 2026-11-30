@@ -10,7 +10,9 @@ import unicodedata
 
 _UNITS_RE = re.compile(r"^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$")
 _NUM_RE = re.compile(r"^\d+(?:\.\d+)?$")
-MAX_SECONDS = 7 * 24 * 3600  # one week: longer than any VOD we accept
+# Only a sanity bound: the real check is the video's length. A 24/7 YouTube stream's clock counts from when it
+# began, which can be years ago (one tested on 2026-11-30 was at 16,196 hours), so a week was too little.
+MAX_SECONDS = 20 * 365 * 24 * 3600
 
 
 class TimeError(ValueError):

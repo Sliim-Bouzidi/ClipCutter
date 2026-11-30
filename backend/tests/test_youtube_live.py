@@ -1,4 +1,6 @@
 import datetime
+import re
+import urllib.error
 
 import pytest
 
@@ -127,3 +129,78 @@ def test_download_archive_near_the_live_end(tmp_path, monkeypatch):
     assert out.read_bytes() == b"init.mp42-muted.ts3.ts"
     with pytest.raises(youtube_live.LiveWindowError, match="isn't published yet"):
         youtube_live.download_archive("u", "1080p60", 60.0, 90.0, str(tmp_path / "q.ts"), deadline=1e18)
+
+
+# The same playlist with YouTube-style URLs: the sequence number is a path part (/sq/<n>/), and large.
+SQ_PLAYLIST = re.sub(r"seg/(\d+)\.ts", lambda m: f"videoplayback/sq/{100000 + int(m.group(1))}/file.ts", PLAYLIST)
+
+
+def sq_of(uri: str) -> int:
+    return int(uri.split("/sq/")[1].split("/")[0])
+
+
+def test_extend_back_builds_older_segments_by_sequence_number():
+    segs = parse_playlist(SQ_PLAYLIST, "https://x/")
+    older = youtube_live.extend_back(segs, T0 - 12)
+    # 12 s before the first listed segment, 5 s each: 3 more segments, 5 s apart.
+    assert [sq_of(s.uri) for s in older[:4]] == [100097, 100098, 100099, 100100]
+    assert [s.start - T0 for s in older[:4]] == [-15.0, -10.0, -5.0, 0.0]
+    # Already covered, or URLs without numbers: unchanged.
+    assert youtube_live.extend_back(segs, T0 + 1) is segs
+    plain = parse_playlist(PLAYLIST, "https://x/")
+    assert youtube_live.extend_back(plain, T0 - 60) is plain
+
+
+def test_download_older_than_the_playlist_fetches_by_sequence_number(tmp_path, monkeypatch):
+    segs = parse_playlist(SQ_PLAYLIST, "https://x/")
+    monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index.m3u8"])
+    monkeypatch.setattr(youtube_live, "window", lambda url: segs)
+    monkeypatch.setattr(youtube_live.time, "time", lambda: T0 + 20)
+    fetched = []
+    monkeypatch.setattr(youtube_live, "fetch", lambda uri, timeout=30: fetched.append(uri) or b"x")
+    stream_start = T0 - 3600
+    start = youtube_live.download("u", "1080p60", stream_start, 3600 - 12, 3600 - 3, str(tmp_path / "p.ts"),
+                                  deadline=1e18)
+    assert start == 3600 - 15.0
+    assert [sq_of(u) for u in fetched] == [100097, 100098, 100099]
+
+
+def test_download_of_a_part_youtube_dropped_explains(tmp_path, monkeypatch):
+    segs = parse_playlist(SQ_PLAYLIST, "https://x/")
+    monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index.m3u8"])
+    monkeypatch.setattr(youtube_live, "window", lambda url: segs)
+    monkeypatch.setattr(youtube_live.time, "time", lambda: T0 + 20)
+
+    def gone(uri, timeout=30):
+        raise urllib.error.HTTPError(uri, 404, "Not Found", None, None)
+
+    monkeypatch.setattr(youtube_live, "fetch", gone)
+    with pytest.raises(youtube_live.LiveWindowError, match="no longer has that part"):
+        youtube_live.download("u", "1080p60", T0 - 3600, 3600 - 12, 3600 - 3, str(tmp_path / "p.ts"), deadline=1e18)
+
+
+def test_reach_finds_how_far_back_youtube_still_serves(monkeypatch):
+    segs = parse_playlist(SQ_PLAYLIST, "https://x/")
+    now = T0 + 20
+    long_ago = T0 - 100 * 3600  # a 24/7 stream
+
+    def kept_back_to(oldest):
+        def fetch(uri, timeout=30):
+            if T0 + (sq_of(uri) - 100100) * 5 < oldest:
+                raise urllib.error.HTTPError(uri, 404, "Not Found", None, None)
+            return b"x"
+        return fetch
+
+    # Kept ~12 h: the first try works.
+    monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 12 * 3600))
+    assert now - youtube_live.reach(segs, long_ago, now) >= youtube_live.REACH_TRIES[0] - 5
+    # Kept only ~4 h: the 12 h try fails, the 4 h one works.
+    monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 4 * 3600 - 60))
+    assert abs(now - youtube_live.reach(segs, long_ago, now) - 4 * 3600) <= 5
+    # Rewinding off (nothing older served): what the playlist lists.
+    monkeypatch.setattr(youtube_live, "fetch", kept_back_to(T0))
+    assert youtube_live.reach(segs, long_ago, now) == segs[0].start
+    # A stream younger than 12 h: back to its start, not before.
+    monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 12 * 3600))
+    young = T0 - 2 * 3600
+    assert abs(youtube_live.reach(segs, young, now) - young) <= 5

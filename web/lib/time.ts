@@ -90,29 +90,3 @@ export function smartParseTime(raw: string): number | null {
   return parseTime(c);
 }
 
-// Live YouTube streams: the clip clock counts seconds since the stream started, which for a 24/7 stream is
-// thousands of hours ("16196:42:30"). People think in time of day instead ("14:42:30"), so the page shows
-// and reads those, and converts. `origin` is the stream's start (epoch seconds).
-
-/** Stream-clock seconds -> local time of day, "14:42:30" (or "14:42:30.5"). */
-export function formatClock(seconds: number, origin: number): string {
-  const d = new Date((origin + seconds) * 1000);
-  const tenths = Math.round((d.getMilliseconds() / 1000) * 10) % 10;
-  const hms = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
-  return tenths ? `${hms}.${tenths}` : hms;
-}
-
-/**
- * A typed time of day -> stream-clock seconds: the latest such moment that isn't in the future (a live
- * stream can only be clipped in the past). Null if it can't be read or is before the stream started.
- */
-export function parseClock(raw: string, origin: number, now = Date.now() / 1000): number | null {
-  const v = smartParseTime(raw);
-  if (v === null || v >= 86400) return null;
-  const midnight = new Date(now * 1000);
-  midnight.setHours(0, 0, 0, 0);
-  let at = midnight.getTime() / 1000 + v;
-  if (at > now + 120) at -= 86400;
-  const t = at - origin;
-  return t >= 0 ? Math.round(t * 1000) / 1000 : null;
-}

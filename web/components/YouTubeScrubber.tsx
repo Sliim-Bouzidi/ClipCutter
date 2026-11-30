@@ -69,7 +69,7 @@ export default function YouTubeScrubber({
   start: number | null;
   end: number | null;
   maxClip: number;
-  /** Clip clock -> what the page shows (h:mm:ss, or time of day for a live stream). */
+  /** Clip clock -> what the page shows (for a live stream, counted from the oldest clip-able moment). */
   fmt: (seconds: number) => string;
   /** What the page shows -> clip clock (null if it can't be read). */
   parse: (text: string) => number | null;
@@ -219,10 +219,9 @@ export default function YouTubeScrubber({
   function slide(edge: Edge, v: number) {
     const t = v / 1000;
     const base = moving ?? { edge, start: start ?? lo, end: end ?? Math.min(hi, (start ?? lo) + 30) };
-    // The dots can't cross: each stops 1 s before the other.
-    setMoving(edge === "start"
-      ? { ...base, edge, start: Math.min(t, base.end - MIN_CLIP) }
-      : { ...base, edge, end: Math.max(t, base.start + MIN_CLIP) });
+    // The dots may cross (on a long stream they often sit on top of each other): whichever is earlier becomes
+    // the start when it is let go.
+    setMoving(edge === "start" ? { ...base, edge, start: t } : { ...base, edge, end: t });
   }
   function letGo() {
     if (!moving) return;
@@ -289,9 +288,9 @@ export default function YouTubeScrubber({
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <TimeField label={live ? "Start · time of day" : "Start"} value={s === null ? null : fixed(s)}
+        <TimeField label="Start" value={s === null ? null : fixed(s)}
           onCommit={(text) => typed("start", text)} />
-        <TimeField label={live ? "End · time of day" : "End"} value={e === null ? null : fixed(e)} invalid={tooLong}
+        <TimeField label="End" value={e === null ? null : fixed(e)} invalid={tooLong}
           onCommit={(text) => typed("end", text)} />
       </div>
 

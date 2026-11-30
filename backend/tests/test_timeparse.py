@@ -42,3 +42,9 @@ def test_rejects(raw):
 def test_format(seconds, text):
     assert format_time(seconds) == text
     assert parse_time(text) == seconds
+
+
+def test_a_24_7_stream_clock_years_long_is_accepted():
+    # Sen's 24/7 stream was at 16196:42:30 on 2026-11-30.
+    assert parse_time("16196:42:30") == 16196 * 3600 + 42 * 60 + 30
+    assert parse_time(58_299_152.4) == 58_299_152.4

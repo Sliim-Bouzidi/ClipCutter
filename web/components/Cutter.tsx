@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type Source } from "@/lib/api";
-import { cleanTimeInput, formatBytes, formatClock, formatTime, parseClock, smartParseTime } from "@/lib/time";
+import { cleanTimeInput, formatBytes, formatTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
 import { ClipShareButton } from "./Share";
 import YouTubeScrubber from "./YouTubeScrubber";
@@ -142,12 +142,15 @@ export default function Cutter() {
   // YouTube, still live: only its last ~hour can be clipped, and that window slides forward (+10 s margin).
   const earliestStart: number | null = source?.youtube_live && source.live_window_start != null && source.probed_at
     && nowSec ? source.live_window_start + Math.max(0, nowSec - source.probed_at) + 10 : null;
-  // Times as people read them: a video's "1:02:03", or for a live YouTube stream the time of day ("14:42:30"),
-  // since its own clock counts from a start that can be months ago. Rows hold the shown text; pt() turns it
-  // into the clip clock the server cuts with.
-  const clockOrigin = source?.youtube_live && source.stream_start ? source.stream_start : null;
-  const ft = (sec: number) => (clockOrigin !== null ? formatClock(sec, clockOrigin) : formatTime(sec));
-  const pt = (text: string) => (clockOrigin !== null ? parseClock(text, clockOrigin) : smartParseTime(text));
+  // Live YouTube: times count from 0:00, the oldest moment that could still be clipped when the stream was
+  // looked up, to the live edge. A stream younger than ~12 h simply counts from its start; a 24/7 stream from
+  // ~12 h ago. Its own clock (hours since it began, "16196:42:30") would mean nothing to anyone.
+  const zero = source?.youtube_live && source.live_window_start ? source.live_window_start : 0;
+  const ft = (sec: number) => formatTime(Math.max(0, sec - zero));
+  const pt = (text: string) => {
+    const v = smartParseTime(text);
+    return v === null ? null : v + zero;
+  };
 
   async function onProbe(e?: React.FormEvent) {
     e?.preventDefault();
@@ -421,7 +424,13 @@ export default function Cutter() {
                   Live now {ft(Math.floor(videoLength))}
                 </span>
               ) : source.duration ? <span className="pill">Length {formatTime(source.duration)}</span> : null}
-              {earliestStart !== null && (
+              {zero > 0 && source.duration && (
+                <span className="pill" title="This stream started long ago; YouTube keeps only its recent part. Times here count from the oldest moment it keeps.">
+                  0:00 = {source.duration - zero >= 7200 ? `${Math.round((source.duration - zero) / 3600)} h`
+                    : `${Math.round((source.duration - zero) / 60)} min`} ago
+                </span>
+              )}
+              {earliestStart !== null && earliestStart - zero > 30 && (
                 <span className="pill font-mono" title="The oldest moment of this live stream YouTube still lets us reach">
                   Clip from {ft(Math.ceil(earliestStart))}
                 </span>
@@ -490,13 +499,13 @@ export default function Cutter() {
                 <input className="input col-span-2 sm:col-span-1" value={row.name} maxLength={60}
                   onChange={(e) => update(row.id, { name: e.target.value })} aria-label="Clip name" placeholder="Name" />
                 <input className={`input font-mono ${rowIssues[i]?.field === "start" ? "border-red-500/60" : ""}`}
-                  value={row.start} placeholder={clockOrigin !== null ? "Start 14:05:00" : "Start 1:02:03"}
+                  value={row.start} placeholder="Start 1:02:03"
                   onChange={(e) => update(row.id, { start: cleanTimeInput(e.target.value) })}
                   onBlur={(e) => commitTime(row.id, "start", e.currentTarget.value)}
                   aria-invalid={rowIssues[i]?.field === "start"}
                   inputMode="decimal" autoComplete="off" spellCheck={false} aria-label="Start" />
                 <input className={`input font-mono ${rowIssues[i]?.field === "end" ? "border-red-500/60" : ""}`}
-                  value={row.end} placeholder={clockOrigin !== null ? "End 14:05:30" : "End 1:02:33"}
+                  value={row.end} placeholder="End 1:02:33"
                   onChange={(e) => update(row.id, { end: cleanTimeInput(e.target.value) })}
                   onBlur={(e) => commitTime(row.id, "end", e.currentTarget.value)}
                   aria-invalid={rowIssues[i]?.field === "end"}

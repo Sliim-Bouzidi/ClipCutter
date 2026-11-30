@@ -352,7 +352,8 @@ def probe(raw_url: str) -> SourceInfo:
             # How far back YouTube lets *this* server go: about an hour from a home connection, but as
             # little as ~30 s from a datacenter. Say what it really is.
             back = max(0.0, live["position"] - live["window_start"])
-            span = f"{int(back // 60)} min" if back >= 120 else f"{int(back)} seconds"
+            span = (f"{back / 3600:.0f} hours" if back >= 2 * 3600 else f"{int(back // 60)} min" if back >= 120
+                    else f"{int(back)} seconds")
             # No clock in the text: a 24/7 stream's own clock reads thousands of hours. The page shows times
             # of day for live streams instead.
             src.notice = (f"This stream is still live. YouTube only lets us go back about {span} in it"
