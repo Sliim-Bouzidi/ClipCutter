@@ -353,8 +353,9 @@ def probe(raw_url: str) -> SourceInfo:
             # little as ~30 s from a datacenter. Say what it really is.
             back = max(0.0, live["position"] - live["window_start"])
             span = f"{int(back // 60)} min" if back >= 120 else f"{int(back)} seconds"
-            src.notice = (f"This stream is still live. YouTube only lets us go back about {span} in it, so you "
-                          f"can clip from {youtube_live._clock(live['window_start'])} onward"
+            # No clock in the text: a 24/7 stream's own clock reads thousands of hours. The page shows times
+            # of day for live streams instead.
+            src.notice = (f"This stream is still live. YouTube only lets us go back about {span} in it"
                           + (" (use Clip last to grab what just happened)" if back < 120 else "")
                           + ". Anything older can be clipped once the stream ends.")
         except Exception:  # noqa: BLE001 - no usable window: say so instead of failing the lookup

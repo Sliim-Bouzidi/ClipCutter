@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatTime } from "@/lib/time";
 
-// YouTube's own embedded player (IFrame Player API) plus a two-handle range bar to pick a clip's start and end.
+// YouTube's own embedded player (IFrame Player API) plus a trim bar to pick a clip's start and end.
 // The video streams from YouTube to the visitor: picking costs this server nothing. The cut itself is still
 // made by the server, frame-exact, from the times picked here.
 
@@ -49,27 +49,33 @@ function loadYouTubeApi(): Promise<YTNamespace> {
 
 const MIN_CLIP = 1;
 const round = (t: number) => Math.round(t * 10) / 10;
+/** How often the video follows a handle while it is dragged (each seek makes YouTube fetch video). */
+const SEEK_EVERY_MS = 150;
 
 export type ScrubberClip = { id: number; label: string };
+type Edge = "start" | "end";
 
 export default function YouTubeScrubber({
-  videoId, length, live, streamStart, earliest, start, end, maxClip, clips, activeId, onSelectClip, onChange, onUnavailable,
+  videoId, length, live, streamStart, earliest, start, end, maxClip, fmt, clips, activeId, onSelectClip, onChange,
+  onUnavailable,
 }: {
   videoId: string;
-  /** Live: when the stream started (epoch seconds), the origin of the clip clock. */
-  streamStart: number | null;
   /** Video length now, in the clip clock (for a live stream: where it is now, growing). */
   length: number;
   live: boolean;
+  /** Live: when the stream started (epoch seconds), the origin of the clip clock. */
+  streamStart: number | null;
   /** Live: the oldest moment the server can still cut (null: from 0). */
   earliest: number | null;
   start: number | null;
   end: number | null;
   maxClip: number;
+  /** Clip clock -> what the page shows (h:mm:ss, or time of day for a live stream). */
+  fmt: (seconds: number) => string;
   clips: ScrubberClip[];
   activeId: number;
   onSelectClip: (id: number) => void;
-  onChange: (patch: { start?: number; end?: number }) => void;
+  onChange: (range: { start: number; end: number }) => void;
   onUnavailable: (reason: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -77,12 +83,12 @@ export default function YouTubeScrubber({
   const [ready, setReady] = useState(false);
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [drag, setDrag] = useState<"start" | "end" | null>(null);
   const playUntil = useRef<number | null>(null);
 
   // The bar's range: the whole video, or for a live stream the part the server can still reach.
   const lo = live && earliest !== null ? Math.max(0, earliest) : 0;
   const hi = Math.max(lo + MIN_CLIP, length);
+
   // Live: YouTube's player counts seconds from its own origin, ~30 s off the clip clock. The clip clock is
   // "wall-clock time of the frame - stream start" (how the server picks segments), and the player tells the
   // wall-clock time of its frame, so the offset is measured, and it stays constant (checked while playing,
@@ -97,6 +103,11 @@ export default function YouTubeScrubber({
   }, [live, streamStart]);
   const toClock = useCallback((t: number) => t + (offset.current ?? 0), []);
   const toPlayer = useCallback((t: number) => t - (offset.current ?? 0), []);
+  // The player's event handlers are set once; they reach the current functions through these.
+  const measureRef = useRef(measure);
+  measureRef.current = measure;
+  const toPlayerRef = useRef(toPlayer);
+  toPlayerRef.current = toPlayer;
 
   useEffect(() => {
     let cancelled = false;
@@ -112,11 +123,18 @@ export default function YouTubeScrubber({
         height: "100%",
         playerVars: { playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3 },
         events: {
-          onReady: () => {
-            if (cancelled) return;
-            setReady(true);
+          onReady: () => !cancelled && setReady(true),
+          onStateChange: (e: { data: number }) => {
+            const p = player.current;
+            if (e.data === YT.PlayerState.PLAYING && p && pendingSeek.current !== null) {
+              const t = pendingSeek.current;
+              pendingSeek.current = null;
+              measureRef.current();
+              p.seekTo(Math.max(0, toPlayerRef.current(t)), true);
+              if (playUntil.current === null) p.pauseVideo();
+            }
+            setPlaying(e.data === YT.PlayerState.PLAYING);
           },
-          onStateChange: (e: { data: number }) => setPlaying(e.data === YT.PlayerState.PLAYING),
           onError: (e: { data: number }) => {
             if (cancelled) return;
             onUnavailable(e.data === 101 || e.data === 150
@@ -140,7 +158,7 @@ export default function YouTubeScrubber({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId]);
 
-  // Follow the playhead; stop at the end of "Play selection".
+  // Follow the playhead; stop at the end of "Play clip".
   useEffect(() => {
     if (!ready) return;
     let tries = 0;
@@ -151,7 +169,7 @@ export default function YouTubeScrubber({
         measure();
         // Still unknown after ~5 s of playing (or paused on a frame): this player can't tell, so say so.
         const shown = p.getPlayerState() === 1 || p.getPlayerState() === 2;
-        if (offset.current === null && shown && ++tries === 50) setApprox(true);
+        if (offset.current === null && shown && ++tries === 25) setApprox(true);
       }
       const t = toClock(p.getCurrentTime());
       setPlayhead(t);
@@ -159,89 +177,127 @@ export default function YouTubeScrubber({
         p.pauseVideo();
         playUntil.current = null;
       }
-    }, 100);
+    }, 200);
     return () => clearInterval(id);
   }, [ready, toClock, live, measure]);
 
-  const seek = useCallback((t: number, final = true) => {
+  // A player that hasn't started yet ignores seeks (a live one jumps back to live when it starts), and before
+  // it plays a live player can't tell its clock. So the first seek starts it, and the jump happens once it
+  // plays (see onStateChange), then it pauses on that frame.
+  const pendingSeek = useRef<number | null>(null);
+  const lastSeek = useRef(0);
+  const seek = useCallback((t: number, final: boolean) => {
     const p = player.current;
     if (!p) return;
+    const state = p.getPlayerState();
+    if (pendingSeek.current !== null || state === -1 || state === 5) {
+      // Starting (or about to): remember only the latest moment; it is applied once the player plays.
+      if (pendingSeek.current === null) p.playVideo();
+      pendingSeek.current = t;
+      setPlayhead(t);
+      return;
+    }
+    const now = performance.now();
+    if (!final && now - lastSeek.current < SEEK_EVERY_MS) return;
+    lastSeek.current = now;
     p.seekTo(Math.max(0, toPlayer(t)), final);
     setPlayhead(t);
   }, [toPlayer]);
 
-  /** Moves one handle, pushing the other so the clip stays between 1 s and the maximum length. */
-  const setEdge = useCallback((which: "start" | "end", t: number) => {
-    t = round(Math.min(hi, Math.max(lo, t)));
-    const s = start ?? lo;
-    const e = end ?? Math.min(hi, s + 30);
-    if (which === "start") {
-      const ns = Math.min(t, hi - MIN_CLIP);
-      let ne = e;
-      if (ne < ns + MIN_CLIP) ne = ns + MIN_CLIP;
-      if (ne - ns > maxClip) ne = ns + maxClip;
-      onChange({ start: ns, end: round(Math.min(hi, ne)) });
-    } else {
-      const ne = Math.max(t, lo + MIN_CLIP);
-      let ns = s;
-      if (ns > ne - MIN_CLIP) ns = ne - MIN_CLIP;
-      if (ne - ns > maxClip) ns = ne - maxClip;
-      onChange({ start: round(Math.max(lo, ns)), end: ne });
-    }
-  }, [start, end, lo, hi, maxClip, onChange]);
+  // While an edge is dragged it moves here, locally, every frame; the clip's times (and the rest of the page)
+  // update once, on release. That keeps dragging smooth.
+  const [drag, setDrag] = useState<{ edge: Edge; start: number; end: number } | null>(null);
+  const s = drag ? drag.start : start;
+  const e = drag ? drag.end : end;
+  const clamp = (t: number) => round(Math.min(hi, Math.max(lo, t)));
 
   const track = useRef<HTMLDivElement>(null);
   const timeAt = (clientX: number) => {
     const r = track.current!.getBoundingClientRect();
     return lo + Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * (hi - lo);
   };
-  const pct = (t: number) => `${(Math.min(hi, Math.max(lo, t)) - lo) / (hi - lo) * 100}%`;
+  const pos = (t: number) => ((Math.min(hi, Math.max(lo, t)) - lo) / (hi - lo)) * 100;
 
-  function grab(which: "start" | "end") {
-    return (e: React.PointerEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  /** Commits a range: in order and at least 1 s long. Longer than the maximum is shown in red, not prevented. */
+  function commit(a: number, b: number) {
+    let [ns, ne] = a <= b ? [a, b] : [b, a];
+    if (ne - ns < MIN_CLIP) {
+      if (ns + MIN_CLIP <= hi) ne = ns + MIN_CLIP;
+      else ns = ne - MIN_CLIP;
+    }
+    onChange({ start: round(ns), end: round(ne) });
+  }
+
+  function grab(edge: Edge) {
+    return (ev: React.PointerEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
       player.current?.pauseVideo();
-      setDrag(which);
+      playUntil.current = null;
+      if (live && offset.current === null) seek(start ?? lo, true); // start the player so its clock is known
+      const s0 = start ?? lo;
+      setDrag({ edge, start: s0, end: end ?? Math.min(hi, s0 + 30) });
     };
   }
-  function move(e: React.PointerEvent) {
+  function move(ev: React.PointerEvent) {
     if (!drag) return;
-    const t = timeAt(e.clientX);
-    setEdge(drag, t);
+    const t = clamp(timeAt(ev.clientX));
+    setDrag({ ...drag, [drag.edge]: t });
     seek(t, false);
   }
-  function release(e: React.PointerEvent) {
+  function release(ev: React.PointerEvent) {
     if (!drag) return;
-    const t = timeAt(e.clientX);
-    setEdge(drag, t);
-    seek(t, true);
+    const t = clamp(timeAt(ev.clientX));
+    const next = { ...drag, [drag.edge]: t };
     setDrag(null);
+    commit(next.start, next.end);
+    seek(t, true);
   }
-  function keys(which: "start" | "end") {
-    return (e: React.KeyboardEvent) => {
-      const step = e.shiftKey ? 1 : 0.1;
-      const delta = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, PageDown: -10, PageUp: 10 }[e.key];
-      if (delta === undefined) return;
-      e.preventDefault();
-      const cur = (which === "start" ? start : end) ?? lo;
-      setEdge(which, cur + delta);
-      seek(cur + delta);
+  function keys(edge: Edge) {
+    return (ev: React.KeyboardEvent) => {
+      const step = ev.shiftKey ? 1 : 0.1;
+      const delta = ({ ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, PageDown: -10, PageUp: 10 } as
+        Record<string, number>)[ev.key];
+      if (delta === undefined || start === null || end === null) return;
+      ev.preventDefault();
+      const t = clamp((edge === "start" ? start : end) + delta);
+      if (edge === "start") commit(t, end);
+      else commit(start, t);
+      seek(t, true);
     };
   }
-
-  function playSelection() {
+  /** "Use video time": this end of the clip goes to the frame the video shows. */
+  function markHere(edge: Edge) {
+    const t = clamp(playhead);
+    if (edge === "start") commit(t, end !== null && end > t ? end : Math.min(hi, t + 30));
+    else commit(start !== null && start < t ? start : Math.max(lo, t - 30), t);
+  }
+  function playClip() {
     const p = player.current;
     if (!p || start === null || end === null) return;
-    seek(start);
     playUntil.current = end;
+    seek(start, true);
     p.playVideo();
   }
 
-  const s = start, e = end;
-  const hasClip = s !== null && e !== null && e > s;
-  const tooLong = hasClip && Math.round((e! - s!) * 1000) / 1000 > maxClip;
+  /** Always one decimal ("14:01:42.0", "5:24.6"): the text keeps its width while the time changes. */
+  const fixed = (t: number) => {
+    const [whole, frac = "0"] = fmt(round(t)).split(".");
+    return `${whole}.${frac[0]}`;
+  };
+  const fixedLen = (t: number) => {
+    const [whole, frac = "0"] = formatTime(round(t)).split(".");
+    return `${whole}.${frac[0]}`;
+  };
+
+  const hasClip = s !== null && e !== null;
+  const lenNow = hasClip ? Math.round(Math.abs(e! - s!) * 1000) / 1000 : 0;
+  const tooLong = lenNow > maxClip;
+  const left = hasClip ? Math.min(pos(s!), pos(e!)) : 0;
+  const right = hasClip ? Math.max(pos(s!), pos(e!)) : 0;
+  const clipPlaying = playing && playUntil.current !== null;
+  const accent = tooLong ? "bg-red-500" : "bg-brand";
 
   return (
     <section className="card cc-rise space-y-4" aria-label="Pick the clip on the video">
@@ -256,7 +312,7 @@ export default function YouTubeScrubber({
 
       {approx && (
         <p className="text-xs text-amber-300/80">
-          YouTube didn&apos;t say exactly where this live player is, so the bar may be off by up to ~30 s. Press
+          YouTube didn&apos;t say exactly where this live player is, so the bar may be off by up to ~30 s. Use
           <em> Preview clip</em> below to check the exact frames.
         </p>
       )}
@@ -266,74 +322,96 @@ export default function YouTubeScrubber({
           {clips.map((c) => (
             <button key={c.id} type="button" role="tab" aria-selected={c.id === activeId} onClick={() => onSelectClip(c.id)}
               className={`rounded-full px-3 py-1 text-xs transition ${c.id === activeId
-                ? "bg-brand text-black font-semibold" : "bg-white/[0.06] text-zinc-300 hover:bg-white/10"}`}>
+                ? "bg-brand font-semibold text-black" : "bg-white/[0.06] text-zinc-300 hover:bg-white/10"}`}>
               {c.label}
             </button>
           ))}
         </div>
       )}
 
-      {/* The range bar: drag the handles, or click anywhere to jump the video there. */}
-      <div className="select-none px-2 pt-6 pb-1">
-        <div ref={track} className="relative h-2 cursor-pointer touch-none rounded-full bg-white/10"
-          onPointerDown={(ev) => { if (!drag) seek(timeAt(ev.clientX)); }}
-          onPointerMove={move} onPointerUp={release} onPointerCancel={release}>
+      {/* Trim bar: drag the two edges; click anywhere else to move the video there. */}
+      <div className="select-none px-4 pt-7">
+        <div ref={track} onPointerMove={move} onPointerUp={release} onPointerCancel={release}
+          onPointerDown={(ev) => { if (!drag) seek(timeAt(ev.clientX), true); }}
+          className="relative h-7 cursor-pointer touch-none rounded-md bg-white/[0.035] ring-1 ring-white/10 ring-inset">
+          {/* Faint ticks so the bar reads as time. */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 rounded-md opacity-60
+            [background:repeating-linear-gradient(90deg,transparent_0,transparent_calc(10%-1px),rgba(255,255,255,0.07)_calc(10%-1px),rgba(255,255,255,0.07)_10%)]" />
           {hasClip && (
-            <div className={`absolute inset-y-0 rounded-full ${tooLong ? "bg-red-500/70" : "bg-brand/80"} ${drag ? "" : "transition-[left,width] duration-150"}`}
-              style={{ left: pct(s!), width: `calc(${pct(e!)} - ${pct(s!)})` }} />
+            <div aria-hidden className={`pointer-events-none absolute inset-y-0 border-y-2 ${tooLong
+              ? "border-red-500 bg-red-500/15" : "border-brand bg-brand/[0.13]"}`}
+              style={{ left: `${left}%`, width: `${right - left}%` }} />
           )}
-          {/* Playhead */}
-          <div className="pointer-events-none absolute -top-1.5 h-5 w-0.5 -translate-x-1/2 rounded-full bg-white/90"
-            style={{ left: pct(playhead) }} />
-          {(["start", "end"] as const).map((which) => {
-            const t = which === "start" ? s : e;
-            if (t === null) return null;
+          {/* Playhead: where the video is. */}
+          <div aria-hidden className="pointer-events-none absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.6)]"
+            style={{ left: `${pos(playhead)}%` }} />
+          {hasClip && (["start", "end"] as const).map((edge) => {
+            const t = edge === "start" ? s! : e!;
+            const active = drag?.edge === edge;
+            // Each grip sits just outside the selection, like a trim handle in a video editor.
+            const onLeft = t === Math.min(s!, e!) && !(s === e && edge === "end");
             return (
-              <div key={which} role="slider" tabIndex={0}
-                aria-label={which === "start" ? "Clip start" : "Clip end"}
-                aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={t} aria-valuetext={formatTime(t)}
-                onPointerDown={grab(which)} onKeyDown={keys(which)}
-                className={`group/h absolute top-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 cursor-grab place-items-center
-                  rounded-full outline-none active:cursor-grabbing ${drag ? "" : "transition-[left] duration-150"}`}
-                style={{ left: pct(t) }}>
-                <span className={`size-4 rounded-full bg-white shadow-lg ring-[3px] transition-transform
-                  ${tooLong ? "ring-red-500" : "ring-brand"} group-hover/h:scale-110 group-focus-visible/h:scale-125
-                  ${drag === which ? "scale-125" : ""}`} />
-                <span className={`pointer-events-none absolute -top-7 rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px]
-                  text-zinc-100 shadow transition-opacity ${drag === which ? "opacity-100" : "opacity-0 group-hover/h:opacity-100 group-focus-visible/h:opacity-100"}`}>
-                  {formatTime(t)}
+              <div key={edge} role="slider" tabIndex={0}
+                aria-label={edge === "start" ? "Clip start" : "Clip end"}
+                aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={t} aria-valuetext={fmt(t)}
+                onPointerDown={grab(edge)} onKeyDown={keys(edge)}
+                className={`group/h absolute inset-y-0 z-10 flex w-2.5 cursor-ew-resize items-center justify-center outline-none
+                  ${onLeft ? "-translate-x-full rounded-l-md" : "rounded-r-md"} ${accent}
+                  before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-['']
+                  focus-visible:ring-2 focus-visible:ring-white/70`}
+                style={{ left: `${pos(t)}%` }}>
+                <span aria-hidden className="h-3 w-px rounded-full bg-black/50" />
+                <span className={`pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 rounded-md px-1.5 py-0.5 font-mono
+                  text-[11px] font-semibold whitespace-nowrap text-black tabular-nums shadow-lg transition-opacity duration-150 ${accent}
+                  ${active ? "opacity-100" : "opacity-0 group-hover/h:opacity-100 group-focus-visible/h:opacity-100"}`}>
+                  {fixed(t)}
                 </span>
               </div>
             );
           })}
         </div>
-        <div className="mt-2 flex justify-between font-mono text-[11px] text-zinc-500">
-          <span>{formatTime(Math.floor(lo))}</span>
-          <span>{live ? `live · ${formatTime(Math.floor(hi))}` : formatTime(Math.floor(hi))}</span>
+        <div className="mt-1.5 flex justify-between font-mono text-[11px] text-zinc-500 tabular-nums">
+          <span>{fmt(Math.ceil(lo))}</span>
+          <span>{live ? <><span className="text-red-400">●</span> live · {fmt(Math.floor(hi))}</> : fmt(Math.floor(hi))}</span>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <button type="button" className="btn-ghost" disabled={!ready} onClick={() => { setEdge("start", playhead); }}
-          title="Use the current moment of the video as the start">
-          <span className="font-mono text-brand">[</span> Set start
-        </button>
-        <div className="min-w-24 rounded-lg bg-white/[0.04] px-3 py-2 text-center font-mono text-sm text-white tabular-nums">
-          {formatTime(round(playhead))}
-        </div>
-        <button type="button" className="btn-ghost" disabled={!ready} onClick={() => { setEdge("end", playhead); }}
-          title="Use the current moment of the video as the end">
-          Set end <span className="font-mono text-brand">]</span>
-        </button>
-        <button type="button" className="btn-chip inline-flex items-center gap-1.5" disabled={!ready || !hasClip}
-          onClick={() => (playing && playUntil.current !== null ? player.current?.pauseVideo() : playSelection())}>
-          {playing && playUntil.current !== null ? "❚❚ Pause" : "▶ Play selection"}
-        </button>
-        {hasClip && (
-          <span className={`text-xs ${tooLong ? "text-red-400" : "text-zinc-500"}`}>
-            {formatTime(round(e! - s!))} long{tooLong ? ` · max ${formatTime(maxClip)}` : ""}
+      {/* The two ends of the clip, each with a way to use the frame the video shows. */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_7.5rem_minmax(0,1fr)]">
+        {(["start", "end"] as const).map((edge, i) => {
+          const t = edge === "start" ? s : e;
+          return (
+            <div key={edge} className={`flex items-center justify-between gap-2 rounded-lg bg-white/[0.035] px-3 py-2 ring-1 ring-white/10
+              ${i === 1 ? "sm:order-3" : ""}`}>
+              <button type="button" className="min-w-0 text-left" disabled={t === null}
+                onClick={() => { if (t !== null) seek(t, true); }} title="Show this moment in the video">
+                <span className="block text-[10px] font-semibold tracking-[0.14em] text-zinc-500 uppercase">{edge}</span>
+                <span className="block font-mono text-[15px] whitespace-nowrap text-white tabular-nums">{t === null ? "—" : fixed(t)}</span>
+              </button>
+              <button type="button" disabled={!ready} onClick={() => markHere(edge)}
+                className="shrink-0 rounded-md bg-white/[0.06] px-2 py-1.5 text-xs text-zinc-200 transition hover:bg-brand hover:text-black disabled:opacity-40"
+                title={`Move the ${edge} to the moment the video shows (${fmt(playhead)})`}>
+                Use video time
+              </button>
+            </div>
+          );
+        })}
+        <div className="col-span-2 flex items-center justify-center gap-3 sm:order-2 sm:col-span-1 sm:flex-col sm:gap-1">
+          <button type="button" disabled={!ready || !hasClip}
+            onClick={() => (clipPlaying ? player.current?.pauseVideo() : playClip())}
+            className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-40">
+            {clipPlaying ? (
+              <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden><path d="M7 4.5v15l13-7.5z" /></svg>
+            )}
+            {clipPlaying ? "Pause" : "Play clip"}
+          </button>
+          <span className={`h-4 font-mono text-xs whitespace-nowrap tabular-nums ${tooLong ? "text-red-400" : "text-zinc-400"}`}
+            title={tooLong ? `Longer than the ${formatTime(maxClip)} maximum` : undefined}>
+            {hasClip ? fixedLen(lenNow) : ""}{tooLong ? " · too long" : ""}
           </span>
-        )}
+        </div>
       </div>
     </section>
   );
