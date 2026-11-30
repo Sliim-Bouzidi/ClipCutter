@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ChevronDown } from "lucide-react";
 import Cutter from "@/components/Cutter";
 import LandingBackdrop from "@/components/LandingBackdrop";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -93,7 +92,7 @@ export default function Home() {
             <details key={q} className="cc-faq group px-4 pb-1">
               <summary className="flex cursor-pointer list-none select-none items-center justify-between gap-4 pt-3 pb-2 font-medium text-zinc-200 group-open:text-white [&::-webkit-details-marker]:hidden">
                 {q}
-                <ChevronDown aria-hidden className="cc-faq-icon size-4 shrink-0 text-zinc-500" />
+                <span aria-hidden className="cc-faq-icon text-lg leading-none text-zinc-500">+</span>
               </summary>
               <p className="pb-2 text-sm text-zinc-400">{a}</p>
             </details>
