@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import ContactEmail from "@/components/ContactEmail";
 
-export const metadata: Metadata = { title: "DMCA / Takedown · Clip Cutter" };
+export const metadata: Metadata = {
+  title: "DMCA / Takedown",
+  description:
+    "How to report a clip made with Clip Cutter: files are deleted after about an hour, and takedown requests are handled by email.",
+  alternates: { canonical: "/dmca" },
+};
 
 export default function Dmca() {
   return (

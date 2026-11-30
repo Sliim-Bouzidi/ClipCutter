@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Logo } from "@/components/Logo";
 import UpdateBanner from "@/components/UpdateBanner";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const SOURCE_URL = process.env.NEXT_PUBLIC_SOURCE_URL || "https://github.com/Sliim-Bouzidi/ClipCutter";
@@ -10,11 +11,24 @@ const SOURCE_URL = process.env.NEXT_PUBLIC_SOURCE_URL || "https://github.com/Sli
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
+// Each page sets its own canonical URL (alternates.canonical): one set here would be inherited by every page.
 export const metadata: Metadata = {
-  title: "Clip Cutter: cut clips from Kick, Twitch & YouTube",
-  description:
-    "Paste a Kick, Twitch or YouTube link, pick the seconds you want, download a 1080p60 MP4. Free, no account.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: "/",
+    locale: "en_US",
+  },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
 };
+
+export const viewport: Viewport = { themeColor: "#070707", colorScheme: "dark" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

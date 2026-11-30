@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import ContactEmail from "@/components/ContactEmail";
 
-export const metadata: Metadata = { title: "Terms of Use · Clip Cutter" };
+export const metadata: Metadata = {
+  title: "Terms of Use",
+  description:
+    "The rules for using Clip Cutter: clip only content you own or may use, fair-use limits, no warranty.",
+  alternates: { canonical: "/terms" },
+};
 
 export default function Terms() {
   return (
