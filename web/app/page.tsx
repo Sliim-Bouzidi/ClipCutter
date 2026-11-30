@@ -5,12 +5,6 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-const STEPS = [
-  { title: "Paste a link", text: "A Kick, Twitch or YouTube video, past broadcast (VOD) or a stream that is still live." },
-  { title: "Pick the seconds", text: "Set start and end on the preview. Add up to 10 clips from the same video at once." },
-  { title: "Download the MP4", text: "An exact cut up to 1080p60 with AAC sound, ready to edit in CapCut or any other editor." },
-];
-
 // Answers match how the hosted site is configured (deploy/prod.env): keep them in sync when limits change.
 const FAQ = [
   {
@@ -91,20 +85,7 @@ export default function Home() {
         <Cutter />
       </div>
 
-      <section aria-labelledby="how" className="pt-10">
-        <h2 id="how" className="text-center text-xl font-bold tracking-tight">How to clip a stream</h2>
-        <ol className="mt-5 grid gap-3 sm:grid-cols-3">
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
-              <p className="text-xs font-semibold text-brand">Step {i + 1}</p>
-              <h3 className="mt-1 font-semibold">{s.title}</h3>
-              <p className="mt-1 text-sm text-zinc-400">{s.text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section aria-labelledby="faq" className="pt-4">
+      <section aria-labelledby="faq" className="pt-10">
         <h2 id="faq" className="text-center text-xl font-bold tracking-tight">Questions</h2>
         <div className="mt-5 divide-y divide-white/5 rounded-xl border border-white/5 bg-white/[0.02]">
           {FAQ.map(({ q, a }) => (
