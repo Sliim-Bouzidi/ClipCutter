@@ -37,6 +37,7 @@ export default function StoryButton(props: AsButton | AsLink) {
   const ref = useRef<HTMLElement>(null);
   const [at, setAt] = useState({ x: 0, y: 0 });
   const follow = bubble ? (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") return; // no bubble on touch (no hover there)
     const r = ref.current!.getBoundingClientRect();
     setAt({ x: e.clientX - r.left, y: e.clientY - r.top });
   } : undefined;

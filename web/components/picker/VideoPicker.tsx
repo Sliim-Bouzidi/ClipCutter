@@ -179,7 +179,9 @@ export default function VideoPicker({
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Clip to edit">
           {clips.map((c) => (
             <button key={c.id} type="button" role="tab" aria-selected={c.id === activeId} onClick={() => onSelectClip(c.id)}
-              className={`rounded-full px-3 py-1 text-xs transition ${c.id === activeId
+              // after: a taller touch area than the small pill.
+              className={`relative rounded-full px-3 py-1 text-xs transition after:absolute after:inset-x-0 after:-inset-y-2
+                after:content-[''] ${c.id === activeId
                 ? "bg-brand font-semibold text-black" : "bg-white/[0.06] text-zinc-300 hover:bg-white/10"}`}>
               {c.label}
             </button>

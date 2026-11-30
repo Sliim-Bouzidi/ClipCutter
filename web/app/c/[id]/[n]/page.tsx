@@ -102,7 +102,8 @@ async function SharedClip({ params }: Props) {
 
 function Expired() {
   return (
-    <div className="flex min-h-[calc(100svh-11rem)] flex-col items-center justify-center gap-5 py-6 text-center">
+    // overflow-x-clip: the mascot's glow is wider than a phone; past the page's edges it is already transparent.
+    <div className="flex min-h-[calc(100svh-11rem)] flex-col items-center justify-center gap-5 overflow-x-clip py-6 text-center">
       {/* The landing artwork, blurred and dimmed, behind the whole page. */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -inset-10 scale-110 bg-cover bg-center opacity-60 blur-2xl brightness-[0.45] saturate-[0.6]"

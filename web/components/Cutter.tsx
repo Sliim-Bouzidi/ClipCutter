@@ -408,7 +408,7 @@ export default function Cutter() {
             // Optional: watch the video here and pick the times on it. Typing them stays the default.
             <button type="button" onClick={() => setPicking((p) => !p)} aria-pressed={picking}
               aria-label={picking ? "Hide the video" : "Pick the times on the video"}
-              className={`group absolute top-3 right-3 z-10 grid size-8 place-items-center rounded-lg ring-1 transition ${picking
+              className={`group absolute top-3 right-3 z-10 grid size-8 place-items-center rounded-lg ring-1 transition after:absolute after:-inset-1.5 after:content-[''] ${picking
                 ? "bg-brand text-black ring-brand" : "bg-black/40 text-zinc-300 ring-white/15 hover:text-white hover:ring-brand/60"}`}>
               <VideoFrameIcon className="size-4" />
               <span className="pointer-events-none absolute top-full right-0 mt-1.5 rounded-md bg-zinc-800 px-2 py-1 text-[11px]
@@ -506,16 +506,16 @@ export default function Cutter() {
             <div key={row.id} onFocusCapture={() => setActiveId(row.id)} onPointerDownCapture={() => setActiveId(row.id)}
               className={`card cc-rise space-y-3 transition-[border-color,box-shadow] ${scrubber && row.id === activeRow.id && rows.length > 1
                 ? "border-brand/40 shadow-[0_0_0_1px_rgba(31,230,90,0.25)]" : ""}`}>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_8rem_8rem_auto]">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_9rem_9rem_auto]">
                 <input className="input col-span-2 sm:col-span-1" value={row.name} maxLength={60}
                   onChange={(e) => update(row.id, { name: e.target.value })} aria-label="Clip name" placeholder="Name" />
-                <input className={`input font-mono ${rowIssues[i]?.field === "start" ? "border-red-500/60" : ""}`}
+                <input className={`input font-mono max-[359px]:placeholder:text-xs ${rowIssues[i]?.field === "start" ? "border-red-500/60" : ""}`}
                   value={row.start} placeholder="Start 1:02:03"
                   onChange={(e) => update(row.id, { start: cleanTimeInput(e.target.value) })}
                   onBlur={(e) => commitTime(row.id, "start", e.currentTarget.value)}
                   aria-invalid={rowIssues[i]?.field === "start"}
                   inputMode="decimal" autoComplete="off" spellCheck={false} aria-label="Start" />
-                <input className={`input font-mono ${rowIssues[i]?.field === "end" ? "border-red-500/60" : ""}`}
+                <input className={`input font-mono max-[359px]:placeholder:text-xs ${rowIssues[i]?.field === "end" ? "border-red-500/60" : ""}`}
                   value={row.end} placeholder="End 1:02:33"
                   onChange={(e) => update(row.id, { end: cleanTimeInput(e.target.value) })}
                   onBlur={(e) => commitTime(row.id, "end", e.currentTarget.value)}
@@ -538,7 +538,7 @@ export default function Cutter() {
                 )}
                 {row.flash && <span className="text-xs text-brand-light">{row.flash}</span>}
                 {i < rows.length - 1 && (
-                  <label className="ml-auto flex items-center gap-2 text-zinc-300">
+                  <label className="-my-2 ml-auto flex items-center gap-2 py-2 text-zinc-300">
                     <input type="checkbox" checked={row.combine} className="accent-brand"
                       onChange={(e) => update(row.id, { combine: e.target.checked })} />
                     Combine with next
@@ -591,7 +591,7 @@ export default function Cutter() {
 
       {results.length > 0 && (
         <section className="space-y-3" aria-label="Your clips">
-          <div className="flex items-end justify-between">
+          <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
             <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">Your clips</h3>
             <span className="text-xs text-zinc-500">Kept until the links expire (about 1 hour)</span>
           </div>
@@ -633,7 +633,8 @@ function PreviewPanel({ p, quality, fmt, onSet, onClose }: {
           </span>
         </span>
         <button type="button" onClick={onClose} aria-label="Close preview" title="Close"
-          className="grid size-7 place-items-center rounded-full text-zinc-500 transition hover:bg-white/10 hover:text-white">
+          className="relative grid size-7 place-items-center rounded-full text-zinc-500 transition after:absolute after:-inset-1.5
+            after:content-[''] hover:bg-white/10 hover:text-white">
           <CloseIcon className="size-4" />
         </button>
       </div>
@@ -657,11 +658,11 @@ function PreviewPanel({ p, quality, fmt, onSet, onClose }: {
             </div>
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={() => onSet("start", abs)}
-                className={nearer === "start" ? "btn-primary py-2" : "btn-ghost py-2"}>
+                className={nearer === "start" ? "btn-primary sm:py-2" : "btn-ghost"}>
                 Set start here
               </button>
               <button type="button" onClick={() => onSet("end", abs)}
-                className={nearer === "end" ? "btn-primary py-2" : "btn-ghost py-2"}>
+                className={nearer === "end" ? "btn-primary sm:py-2" : "btn-ghost"}>
                 Set end here
               </button>
             </div>
@@ -708,7 +709,8 @@ function ResultCard({ result, onDismiss }: { result: Result; onDismiss: () => vo
         <span className="flex shrink-0 items-center gap-2">
           Expires in {minsLeft} min
           <button type="button" onClick={onDismiss} aria-label="Remove from the list" title="Remove from the list"
-            className="grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white">
+            className="relative grid size-7 place-items-center rounded-full transition after:absolute after:-inset-1.5 after:content-['']
+              hover:bg-white/10 hover:text-white">
             <CloseIcon className="size-4" />
           </button>
         </span>
