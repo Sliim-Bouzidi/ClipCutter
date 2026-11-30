@@ -66,3 +66,7 @@
 
 /* Long lines wrap (the prompt, commands on phones) instead of scrolling sideways. */
 .docs-prose figure.shiki pre { width: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Architecture diagrams: white SVGs framed on the dark page, click to open full size. */
+.docs-prose a.docs-diagram { display: block; margin: 1.25rem 0; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid #2a2a2a; }
+.docs-prose a.docs-diagram img { display: block; width: 100%; height: auto; margin: 0; }

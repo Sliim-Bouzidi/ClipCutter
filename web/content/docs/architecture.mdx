@@ -1,0 +1,48 @@
+---
+title: Architecture
+description: How Clip Cutter is built, shipped and run, from a git push to an MP4 in your hands.
+---
+
+Clip Cutter is open source. These diagrams show how the site and the MCP server work behind the scenes.
+
+## Full infrastructure
+
+<a href="/architecture/full-infrastructure.svg" target="_blank" className="docs-diagram">
+  <img src="/architecture/full-infrastructure.svg" alt="Full infrastructure: developer, GitHub, GitHub Actions CI and CD, GitHub Container Registry, and the Azure VM running Docker Compose" />
+</a>
+
+Every push to `main` is tested (backend tests with real ffmpeg encodes, plus the web build). The images are
+then built, scanned for vulnerabilities and published, and the server is updated over SSH. Each deploy is
+health-checked, and if it fails the previous version comes back automatically.
+
+The whole app runs on one Ubuntu virtual machine in Azure with Docker Compose:
+
+| Service          | What it does                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| Caddy            | HTTPS and routing. The only part reachable from the internet.                                        |
+| web              | The site and these docs (Next.js).                                                                   |
+| api              | Checks requests, applies the [limits](/docs/limits), queues jobs, serves downloads and the MCP server. |
+| worker-fast      | Link lookups and preview frames.                                                                     |
+| worker           | The cuts: yt-dlp downloads only the needed seconds, ffmpeg re-encodes them.                          |
+| redis            | Queues and job state. Everything in it expires.                                                      |
+| cleanup          | Deletes finished files after one hour.                                                               |
+
+## Azure resources
+
+<a href="/architecture/azure-resources.svg" target="_blank" className="docs-diagram">
+  <img src="/architecture/azure-resources.svg" alt="Azure resources created by Terraform: resource group, virtual network, subnet, network security group, VM, public IP, Key Vault and identities" />
+</a>
+
+Everything in Azure is created with Terraform. Only HTTPS is open to the internet. Secrets live in Azure
+Key Vault and are read by the server's own identity, so none of them are in the code.
+
+## Life of a clip
+
+<a href="/architecture/clip-flow.svg" target="_blank" className="docs-diagram">
+  <img src="/architecture/clip-flow.svg" alt="Life of a clip: probe, queue, worker, yt-dlp and ffmpeg, signed download link" />
+</a>
+
+1. You paste a link (or an agent calls [`probe_video`](/docs/tools)). A fast worker reads the title and length, without downloading video.
+2. You pick the start and end (or the agent calls `cut_clip`). The cut is queued.
+3. A worker downloads only those seconds plus a small margin, and ffmpeg cuts them frame-accurately to an MP4 (H.264 + AAC).
+4. You get a signed download link. It expires after an hour, and so does the file.
