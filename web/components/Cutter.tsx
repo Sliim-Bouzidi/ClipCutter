@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type Source } from "@/lib/api";
-import { cleanTimeInput, formatBytes, formatTime, parseTime, smartParseTime } from "@/lib/time";
+import { cleanTimeInput, formatBytes, formatClock, formatTime, parseClock, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
 import { ClipShareButton } from "./Share";
 import YouTubeScrubber from "./YouTubeScrubber";
@@ -142,6 +142,12 @@ export default function Cutter() {
   // YouTube, still live: only its last ~hour can be clipped, and that window slides forward (+10 s margin).
   const earliestStart: number | null = source?.youtube_live && source.live_window_start != null && source.probed_at
     && nowSec ? source.live_window_start + Math.max(0, nowSec - source.probed_at) + 10 : null;
+  // Times as people read them: a video's "1:02:03", or for a live YouTube stream the time of day ("14:42:30"),
+  // since its own clock counts from a start that can be months ago. Rows hold the shown text; pt() turns it
+  // into the clip clock the server cuts with.
+  const clockOrigin = source?.youtube_live && source.stream_start ? source.stream_start : null;
+  const ft = (sec: number) => (clockOrigin !== null ? formatClock(sec, clockOrigin) : formatTime(sec));
+  const pt = (text: string) => (clockOrigin !== null ? parseClock(text, clockOrigin) : smartParseTime(text));
 
   async function onProbe(e?: React.FormEvent) {
     e?.preventDefault();
@@ -172,12 +178,12 @@ export default function Cutter() {
 
   const requestPreview = useCallback(async (row: ClipRow) => {
     if (!source) return;
-    const at = smartParseTime(row.start);
+    const at = pt(row.start);
     if (at === null) {
       update(row.id, { preview: { kind: "start", status: "error", at: 0, error: "Type a start time first (e.g. 1:02:03)." } });
       return;
     }
-    const endT = smartParseTime(row.end);
+    const endT = pt(row.end);
     const until = endT !== null && endT > at && (!limits || endT - at <= limits.max_clip_seconds) ? endT : undefined;
     const kind = until !== undefined ? "clip" : "start";
     update(row.id, { preview: { kind, status: "loading", at, until } });
@@ -215,22 +221,22 @@ export default function Cutter() {
     const r: ClipRow = { ...found, [field]: cleanTimeInput(typed) };
     const next: ClipRow = { ...r, touched: { ...r.touched, [field]: true } };
     const notes: string[] = [];
-    const v = smartParseTime(r[field]);
+    const v = pt(r[field]);
     if (v !== null) {
-      next[field] = formatTime(v);
-      let s = smartParseTime(next.start);
-      let e = smartParseTime(next.end);
+      next[field] = ft(v);
+      let s = pt(next.start);
+      let e = pt(next.end);
       if (s !== null && e !== null && e < s) {
         [s, e] = [e, s];
-        next.start = formatTime(s);
-        next.end = formatTime(e);
+        next.start = ft(s);
+        next.end = ft(e);
         notes.push("Swapped start and end");
       }
       const dur = videoLength;
       if (dur && e !== null && e > dur) {
         e = Math.floor(dur);
-        next.end = formatTime(e);
-        notes.push(source?.is_live ? `End moved to where the stream is now (${formatTime(e)})`
+        next.end = ft(e);
+        notes.push(source?.is_live ? `End moved to where the stream is now (${ft(e)})`
           : `End moved to the end of the video (${formatTime(e)})`);
       }
     }
@@ -240,35 +246,35 @@ export default function Cutter() {
 
   /** "Set start/end here" from the preview player: keeps the other end sensible. */
   function setHere(row: ClipRow, kind: Mark, t: number) {
-    const s = parseTime(row.start);
-    const e = parseTime(row.end);
+    const s = pt(row.start);
+    const e = pt(row.end);
     const patch: Partial<ClipRow> = {};
     if (kind === "start") {
-      patch.start = formatTime(t);
-      if (e === null || e <= t) patch.end = formatTime(t + 30);
+      patch.start = ft(t);
+      if (e === null || e <= t) patch.end = ft(t + 30);
     } else {
-      patch.end = formatTime(t);
-      if (s === null || s >= t) patch.start = formatTime(Math.max(0, t - 30));
+      patch.end = ft(t);
+      if (s === null || s >= t) patch.start = ft(Math.max(0, t - 30));
     }
     update(row.id, patch);
-    flash(row.id, `${kind === "start" ? "Start" : "End"} set to ${formatTime(t)}`);
+    flash(row.id, `${kind === "start" ? "Start" : "End"} set to ${ft(t)}`);
   }
 
   // Client-side validation mirrors the server's. `issueFor(r, true)` is what the user sees (only for fields
   // they have left, or everything after a Cut attempt); `issueFor(r, false)` decides whether Cut may go.
   function issueFor(r: ClipRow, gated: boolean): Issue {
     const show = (f: Field) => !gated || attempted || !!r.touched?.[f];
-    const s = smartParseTime(r.start);
-    const e = smartParseTime(r.end);
+    const s = pt(r.start);
+    const e = pt(r.end);
     const dur = videoLength;
     if (!r.start.trim()) return show("start") ? { field: "start", msg: "Add a start time." } : null;
     if (s === null) return show("start") ? { field: "start", msg: "Can't read this start time. Try h:mm:ss, e.g. 1:02:03." } : null;
     if (earliestStart !== null && s < earliestStart)
       return show("start") ? { field: "start", msg: `That part of the live stream is no longer reachable on YouTube: `
-        + `start at ${formatTime(Math.ceil(earliestStart))} or later (or clip it once the stream ends).` } : null;
+        + `start at ${ft(Math.ceil(earliestStart))} or later (or clip it once the stream ends).` } : null;
     if (dur && s >= dur)
       return show("start") ? { field: "start", msg: source?.is_live
-        ? `That's ahead of the stream: it is only at ${formatTime(Math.floor(dur))} right now.`
+        ? `That's ahead of the stream: it is only at ${ft(Math.floor(dur))} right now.`
         : `Start is after the end of the video (it is ${formatTime(dur)} long).` } : null;
     if (!r.end.trim()) return show("end") ? { field: "end", msg: "Add an end time." } : null;
     if (e === null) return show("end") ? { field: "end", msg: "Can't read this end time. Try h:mm:ss, e.g. 1:02:33." } : null;
@@ -288,7 +294,7 @@ export default function Cutter() {
   const pendingGroups = groups.filter((_, gi) => !groupDone[gi]);
   const rowDone = new Set(groups.flatMap((g, gi) => (groupDone[gi] ? g.map((r) => r.id) : [])));
   const total = pendingGroups.flat().reduce((acc, r) => {
-    const s = smartParseTime(r.start), e = smartParseTime(r.end);
+    const s = pt(r.start), e = pt(r.end);
     return s !== null && e !== null && e > s ? acc + clipLength(s, e) : acc;
   }, 0);
   const totalTooLong = !!limits && total > limits.max_job_total_seconds;
@@ -315,7 +321,7 @@ export default function Cutter() {
     const len = source.duration;
     const [s, e] = source.is_live ? [Math.max(source.live_window_start ?? 0, len - 30), len] : [0, Math.min(30, len)];
     setRows((rs) => rs.map((r, i) => (i === 0 && !r.start.trim() && !r.end.trim()
-      ? { ...r, start: formatTime(Math.floor(s)), end: formatTime(Math.floor(e)) } : r)));
+      ? { ...r, start: ft(Math.floor(s)), end: ft(Math.floor(e)) } : r)));
     // Only when a new video is loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source?.source_id]);
@@ -360,7 +366,7 @@ export default function Cutter() {
     if (pendingGroups.length === 0) return;
     await submitJob(
       pendingGroups.flatMap((g) => g.map((r, j) => ({ name: r.name,
-        start: smartParseTime(r.start) ?? r.start, end: smartParseTime(r.end) ?? r.end,
+        start: pt(r.start) ?? r.start, end: pt(r.end) ?? r.end,
         combine_with_next: j < g.length - 1 }))),
       pendingGroups.map((g) => groupSig(source, quality, g)),
     );
@@ -412,12 +418,12 @@ export default function Cutter() {
                 : <span className="pill">Not live</span>}
               {source.is_live && videoLength ? (
                 <span className="pill font-mono" title="Where the stream's replay is now. It keeps counting.">
-                  Live now {formatTime(Math.floor(videoLength))}
+                  Live now {ft(Math.floor(videoLength))}
                 </span>
               ) : source.duration ? <span className="pill">Length {formatTime(source.duration)}</span> : null}
               {earliestStart !== null && (
                 <span className="pill font-mono" title="The oldest moment of this live stream YouTube still lets us reach">
-                  Clip from {formatTime(Math.ceil(earliestStart))}
+                  Clip from {ft(Math.ceil(earliestStart))}
                 </span>
               )}
               {source.uploader && <span className="pill">{source.uploader}</span>}
@@ -452,16 +458,14 @@ export default function Cutter() {
           live={!!source.youtube_live}
           streamStart={source.stream_start ?? null}
           earliest={earliestStart}
-          start={smartParseTime(activeRow.start)}
-          end={smartParseTime(activeRow.end)}
+          start={pt(activeRow.start)}
+          end={pt(activeRow.end)}
           maxClip={limits?.max_clip_seconds ?? 180}
+          fmt={ft}
           clips={rows.map((r, i) => ({ id: r.id, label: r.name.trim() || `Clip ${i + 1}` }))}
           activeId={activeRow.id}
           onSelectClip={setActiveId}
-          onChange={({ start, end }) => update(activeRow.id, {
-            ...(start !== undefined && { start: formatTime(start) }),
-            ...(end !== undefined && { end: formatTime(end) }),
-          })}
+          onChange={({ start, end }) => update(activeRow.id, { start: ft(start), end: ft(end) })}
           onUnavailable={setEmbedError}
         />
       )}
@@ -485,13 +489,13 @@ export default function Cutter() {
                 <input className="input col-span-2 sm:col-span-1" value={row.name} maxLength={60}
                   onChange={(e) => update(row.id, { name: e.target.value })} aria-label="Clip name" placeholder="Name" />
                 <input className={`input font-mono ${rowIssues[i]?.field === "start" ? "border-red-500/60" : ""}`}
-                  value={row.start} placeholder="Start 1:02:03"
+                  value={row.start} placeholder={clockOrigin !== null ? "Start 14:05:00" : "Start 1:02:03"}
                   onChange={(e) => update(row.id, { start: cleanTimeInput(e.target.value) })}
                   onBlur={(e) => commitTime(row.id, "start", e.currentTarget.value)}
                   aria-invalid={rowIssues[i]?.field === "start"}
                   inputMode="decimal" autoComplete="off" spellCheck={false} aria-label="Start" />
                 <input className={`input font-mono ${rowIssues[i]?.field === "end" ? "border-red-500/60" : ""}`}
-                  value={row.end} placeholder="End 1:02:33"
+                  value={row.end} placeholder={clockOrigin !== null ? "End 14:05:30" : "End 1:02:33"}
                   onChange={(e) => update(row.id, { end: cleanTimeInput(e.target.value) })}
                   onBlur={(e) => commitTime(row.id, "end", e.currentTarget.value)}
                   aria-invalid={rowIssues[i]?.field === "end"}
@@ -522,8 +526,9 @@ export default function Cutter() {
               </div>
               {i === 0 && !row.preview && scrubber && (
                 <p className="text-xs text-zinc-500">
-                  Drag the green handles under the video (or press <em>Set start</em> / <em>Set end</em> while it
-                  plays). Arrow keys move a selected handle by 0.1 s, Shift+arrow by 1 s. Times can also be typed here.
+                  Drag the green edges of the bar under the video, or pause the video on a moment and press{" "}
+                  <em>Use video time</em>. A selected edge moves 0.1 s with the arrow keys (1 s with Shift). You
+                  can also type the times here.
                 </p>
               )}
               {i === 0 && !row.preview && !scrubber && (
@@ -535,7 +540,7 @@ export default function Cutter() {
               )}
               {rowIssues[i] && <p className="text-sm text-red-400" role="alert">{rowIssues[i]!.msg}</p>}
               {row.preview && (
-                <PreviewPanel p={row.preview} quality={quality}
+                <PreviewPanel p={row.preview} quality={quality} fmt={ft}
                   onSet={(kind, t) => setHere(row, kind, t)}
                   onClose={() => update(row.id, { preview: undefined })} />
               )}
@@ -545,8 +550,8 @@ export default function Cutter() {
             disabled={!!limits && rows.length >= limits.max_clips_per_job}
             onClick={() => setRows((rs) => {
               const last = rs[rs.length - 1];
-              const lastEnd = parseTime(last?.end ?? "");
-              return [...rs, newRow(rs.length + 1, lastEnd !== null ? formatTime(lastEnd) : "")];
+              const lastEnd = pt(last?.end ?? "");
+              return [...rs, newRow(rs.length + 1, lastEnd !== null ? ft(lastEnd) : "")];
             })}>
             + Add clip
           </button>
@@ -580,9 +585,10 @@ export default function Cutter() {
   );
 }
 
-function PreviewPanel({ p, quality, onSet, onClose }: {
+function PreviewPanel({ p, quality, fmt, onSet, onClose }: {
   p: Preview;
   quality: string;
+  fmt: (sec: number) => string;
   onSet: (kind: Mark, t: number) => void;
   onClose: () => void;
 }) {
@@ -603,7 +609,7 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
             <>Around the <span className="font-medium text-zinc-200">start</span></>
           )}
           <span className="ml-2 font-mono text-zinc-500">
-            {formatTime(Math.max(0, p.at - 8))} → {formatTime(last + 8)}
+            {fmt(Math.max(0, p.at - 8))} → {fmt(last + 8)}
           </span>
         </span>
         <button type="button" onClick={onClose} aria-label="Close preview" title="Close"
@@ -628,7 +634,7 @@ function PreviewPanel({ p, quality, onSet, onClose }: {
           <ClipPlayer src={p.url} poster={p.poster} initialTime={p.at - (p.base ?? 0)} onTime={setPlayhead} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
             <div className="leading-tight">
-              <div className="font-mono text-lg font-semibold text-white">{formatTime(abs)}</div>
+              <div className="font-mono text-lg font-semibold text-white">{fmt(abs)}</div>
               <div className="text-[11px] text-zinc-500">Play or drag to the exact moment · 720p preview, your clip is {qualityName(quality)}</div>
             </div>
             <div className="ml-auto flex gap-2">
