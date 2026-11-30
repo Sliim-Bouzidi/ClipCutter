@@ -187,7 +187,7 @@ body {
 }
 .cc-faq[open]::details-content { block-size: auto; opacity: 1; }
 .cc-faq-icon { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s; }
-.cc-faq[open] .cc-faq-icon { transform: rotate(180deg); color: #fff; }
+.cc-faq[open] .cc-faq-icon { transform: rotate(45deg); color: var(--color-brand); }
 
 /* Two-dot range slider (YouTube clip picker): two native range inputs stacked on one thin line. Only the dots
    take the pointer, so either can be grabbed wherever the other one is. */
