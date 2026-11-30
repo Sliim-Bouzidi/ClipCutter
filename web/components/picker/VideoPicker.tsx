@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatTime } from "@/lib/time";
+import { PauseIcon, PlayIcon } from "../solar/linear";
 import TimeField from "../TimeField";
 import StreamPlayer from "./StreamPlayer";
 import TwitchPlayer from "./TwitchPlayer";
@@ -216,9 +217,9 @@ export default function VideoPicker({
           className="inline-flex h-11 items-center justify-center gap-2 rounded-lg text-sm font-semibold text-brand ring-1 ring-brand/60
             transition hover:bg-brand/10 disabled:opacity-40">
           {previewing ? (
-            <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+            <PauseIcon className="size-4" />
           ) : (
-            <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden><path d="M7 4.5v15l13-7.5z" /></svg>
+            <PlayIcon className="size-4" />
           )}
           {previewing ? "Pause" : "Preview"}
         </button>

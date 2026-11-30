@@ -31,8 +31,7 @@ body {
   }
   .btn-primary {
     @apply inline-flex items-center justify-center rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold
-      text-black transition hover:shadow-[0_0_0_1px_rgba(31,230,90,0.6),0_0_22px_rgba(31,230,90,0.45)]
-      active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none;
+      text-black transition hover:brightness-105 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-ghost {
     @apply rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300 transition hover:bg-white/5
