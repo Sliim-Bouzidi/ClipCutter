@@ -333,17 +333,24 @@ def _info_to_source(parsed: ParsedUrl, info: dict, url: str, notice: str | None 
     )
 
 
-# Preview playback for the page's own player: light, the picking is done by eye; the cut keeps its quality.
-PREVIEW_HEIGHT = 480
+# A clip file for the page's own player: clear enough to pick by eye, light enough to load at once (a 30 s
+# clip at 720p is a few MB). The cut keeps the quality chosen for it.
+FILE_PREVIEW_HEIGHT = 720
 
 
-def _light(formats: list[dict]) -> dict | None:
-    """The best format at or under PREVIEW_HEIGHT (else the smallest)."""
+def _light(formats: list[dict], limit: int = FILE_PREVIEW_HEIGHT) -> dict | None:
+    """The best format at or under `limit` (else the smallest)."""
     if not formats:
         return None
     height = lambda f: f.get("height") or 0  # noqa: E731 - unknown height (a Kick clip's only stream): fits
-    fits = [f for f in formats if height(f) <= PREVIEW_HEIGHT]
+    fits = [f for f in formats if height(f) <= limit]
     return max(fits, key=height) if fits else min(formats, key=height)
+
+
+def _portrait(f: dict) -> bool:
+    """Twitch also offers clips cropped to vertical ("portrait-720"): not the video as it was streamed."""
+    w, h = f.get("width"), f.get("height")
+    return str(f.get("format_id", "")).startswith("portrait") or bool(w and h and w < h)
 
 
 def _player_fields(parsed: ParsedUrl, info: dict) -> dict:
@@ -359,12 +366,16 @@ def _player_fields(parsed: ParsedUrl, info: dict) -> dict:
         return {"player": "twitch", "video_id": parsed.video_id}
     # Anything with picture (not audio-only); a plain file must also have sound (a muxed file, like clips).
     formats = [f for f in info.get("formats") or [] if f.get("url") and f.get("vcodec") != "none"]
+    formats = [f for f in formats if not _portrait(f)]
     files = [f for f in formats if f.get("protocol") in ("https", "http") and f.get("acodec") != "none"]
     if (best := _light(files)) is not None:
         return {"player": "file", "stream_url": best["url"]}
     hls = [f for f in formats if str(f.get("protocol", "")).startswith("m3u8")]
-    if parsed.site == "kick" and (best := _light(hls)) is not None:
-        return {"player": "hls", "stream_url": best["url"]}
+    if parsed.site == "kick" and hls:
+        # The master playlist (every quality, 160p to 1080p): the player picks what the connection allows.
+        # It is signed for about an hour, plenty for picking. Else one rendition.
+        master = next((f["manifest_url"] for f in hls if f.get("manifest_url")), None)
+        return {"player": "hls", "stream_url": master or _light(hls)["url"]}
     return {}
 
 

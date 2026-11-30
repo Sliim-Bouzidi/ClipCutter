@@ -98,21 +98,35 @@ async function SharedClip({ params }: Props) {
 
 function Expired() {
   return (
-    <div className="cc-rise flex min-h-[calc(100svh-11rem)] flex-col items-center justify-center gap-4 text-center">
-      <div className="grid size-14 place-items-center rounded-full bg-white/[0.04] ring-1 ring-white/10">
-        <svg viewBox="0 0 24 24" className="size-6 text-zinc-400" fill="none" stroke="currentColor" strokeWidth="2"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7v5l3 2" />
-        </svg>
+    <div className="flex min-h-[calc(100svh-11rem)] flex-col items-center justify-center gap-5 py-6 text-center">
+      {/* The landing artwork, blurred and dimmed, behind the whole page. */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="absolute -inset-10 scale-110 bg-cover bg-center opacity-60 blur-2xl brightness-[0.45] saturate-[0.6]"
+          style={{
+            backgroundImage:
+              'image-set(url("/landing-bg@2x.avif") type("image/avif"), url("/landing-bg@2x.jpg") type("image/jpeg"))',
+          }} />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(7,7,7,0.55)_55%,#070707_100%)]" />
       </div>
-      <div className="space-y-1.5">
-        <h1 className="text-xl font-bold tracking-tight">This clip has expired</h1>
-        <p className="mx-auto max-w-sm text-sm text-zinc-400">
+
+      <div className="cc-rise relative">
+        <div aria-hidden className="absolute top-[58%] left-1/2 -z-10 aspect-square w-[150%] -translate-x-1/2 -translate-y-1/2
+          rounded-full bg-[radial-gradient(circle,rgba(31,230,90,0.30)_0%,rgba(31,230,90,0.10)_38%,transparent_68%)]" />
+        <picture>
+          <source srcSet="/mascot-sad@2x.webp" type="image/webp" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/mascot-sad@2x.png" alt="The Clip Cutter mascot, sad, holding a broken clip with a clock"
+            width={360} height={403} className="cc-float h-auto w-[min(300px,68vw)] drop-shadow-[0_24px_40px_rgba(0,0,0,0.65)]" />
+        </picture>
+      </div>
+
+      <div className="cc-rise space-y-2.5 [animation-delay:120ms]">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">This clip has expired</h1>
+        <p className="mx-auto max-w-md text-[15px] leading-relaxed text-zinc-300 sm:text-base">
           Clips are deleted about an hour after they are made. Ask the sender for the file, or cut it again yourself.
         </p>
       </div>
-      <Link href="/" className="btn-primary">Cut a clip</Link>
+      <Link href="/" className="btn-primary cc-rise px-8 py-3 text-base [animation-delay:240ms]">Cut a clip</Link>
     </div>
   );
 }
