@@ -6,7 +6,7 @@ x-backend: &backend
     context: ./backend
     args:
       YTDLP_VERSION: ${YTDLP_VERSION:-2026.11.23}
-  image: ${IMAGE_PREFIX:-clip-cutter}-backend:${IMAGE_TAG:-latest}
+  image: ${IMAGE_PREFIX:-clip-cutter}-backend:${BACKEND_TAG:-${IMAGE_TAG:-latest}}
   env_file: .env
   environment:
     REDIS_URL: redis://redis:6379/0
@@ -68,7 +68,7 @@ services:
   web:
     build:
       context: ./web
-    image: ${IMAGE_PREFIX:-clip-cutter}-web:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-clip-cutter}-web:${WEB_TAG:-${IMAGE_TAG:-latest}}
     environment:
       API_INTERNAL_URL: http://api:8000
     ports:

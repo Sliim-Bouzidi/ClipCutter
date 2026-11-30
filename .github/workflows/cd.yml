@@ -59,8 +59,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      # Unchanged: the live image gets this commit's tag too. Nothing is rebuilt, and on the server the pull
-      # finds the same image, so those containers (e.g. busy workers) are not even restarted.
+      # Unchanged: the live image gets this commit's tag too. Nothing is rebuilt, and deploy.sh sees the same
+      # image on the server, so it leaves those containers (e.g. busy workers) running.
       - name: Reuse the live image (code unchanged)
         if: env.CHANGED != 'true'
         run: docker buildx imagetools create -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" "$IMAGE:$LIVE"
