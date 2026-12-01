@@ -38,6 +38,11 @@ type Field = "start" | "end";
 /** A finished cut, kept (in this browser) until its download links expire. */
 type Result = { jobId: string; title: string | null; outputs: Output[]; expiresAt: number; sigs: string[] };
 const RESULTS_KEY = "clipcutter.results.v1";
+/** The cut still being made, so a reload picks it back up instead of losing it (the server keeps going). */
+const PENDING_KEY = "clipcutter.pending.v1";
+type Pending = { jobId: string; title: string | null; sigs: string[]; startedAt: number };
+/** Same as poll()'s limit: a job older than this is given up on. */
+const JOB_MAX_MS = 20 * 60_000;
 
 /** Rows become output files: a row plus the rows it is "combined with". */
 function groupRows(rows: ClipRow[]): ClipRow[][] {
@@ -77,6 +82,24 @@ function loadResults(): Result[] {
     return [];
   }
 }
+function loadPending(): Pending | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING_KEY) || "null") as Pending | null;
+    return p && typeof p.jobId === "string" && Date.now() - p.startedAt < JOB_MAX_MS ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePending(p: Pending | null) {
+  try {
+    if (p) localStorage.setItem(PENDING_KEY, JSON.stringify(p));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* storage full or disabled: the cut still finishes on this visit */
+  }
+}
+
 type Issue = { field: Field | "row"; msg: string } | null;
 
 let nextId = 1;
@@ -96,7 +119,9 @@ export default function Cutter() {
   const [rows, setRows] = useState<ClipRow[]>([newRow(1)]);
   const [job, setJob] = useState<JobState | null>(null);
   const [results, setResults] = useState<Result[]>([]);
-  const resultsLoaded = useRef(false);
+  /** State, not a ref: it turns true in the same render as the loaded list, so the empty initial list is never
+   *  saved over the stored one (React's dev mode runs effects twice, and would then reload that empty list). */
+  const [resultsLoaded, setResultsLoaded] = useState(false);
   const [jobError, setJobError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -118,18 +143,18 @@ export default function Cutter() {
   // Finished clips survive a reload until their links expire; drop them once expired.
   useEffect(() => {
     setResults(loadResults());
-    resultsLoaded.current = true;
+    setResultsLoaded(true);
     const id = setInterval(() => setResults((rs) => rs.filter((r) => r.expiresAt > Date.now() / 1000 + 30)), 60_000);
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
-    if (!resultsLoaded.current) return;
+    if (!resultsLoaded) return;
     try {
       localStorage.setItem(RESULTS_KEY, JSON.stringify(results));
     } catch {
       /* storage full or disabled: results still work for this visit */
     }
-  }, [results]);
+  }, [results, resultsLoaded]);
 
   const limits = config?.limits;
 
@@ -340,7 +365,46 @@ export default function Cutter() {
   const closeToast = useCallback(() => setDoneToast(null), []);
   const yourClips = useRef<HTMLElement>(null);
 
-  /** Sends one job and follows it; finished clips go into "Your clips". */
+  /** Follows a cut until it ends; finished clips go into "Your clips". Remembered across reloads meanwhile. */
+  async function followJob(p: Pending) {
+    savePending(p);
+    try {
+      const final = await poll<JobState>(`/jobs/${p.jobId}`, setJob, 1000,
+        Math.max(1000, p.startedAt + JOB_MAX_MS - Date.now()));
+      if (final.status === "error") setJobError(final.error || "Processing failed.");
+      if (final.status === "done") {
+        setResults((rs) => [{
+          jobId: p.jobId, title: p.title, outputs: final.outputs, sigs: p.sigs,
+          expiresAt: final.expires_at ?? Date.now() / 1000 + (limits?.file_ttl_seconds ?? 3600),
+        }, ...rs.filter((r) => r.jobId !== p.jobId)]);
+        setJob(null);
+        setDoneToast(final.outputs?.length || 1);
+        playChime();
+      }
+    } finally {
+      savePending(null);
+    }
+  }
+
+  // After a reload: a cut that was still being made shows its progress again and lands in "Your clips".
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current) return;
+    resumed.current = true;
+    const p = loadPending();
+    if (!p) return savePending(null);
+    setJob({ status: "queued", progress: 0, outputs: [] });
+    followJob(p).catch((err) => {
+      setJob(null);
+      // Gone from the server (expired): nothing to show. Anything else: say so.
+      if (!(err instanceof ApiError && err.status === 404)) {
+        setJobError(err instanceof Error ? err.message : "Something went wrong.");
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
+  }, []);
+
+  /** Sends one job and follows it. */
   async function submitJob(clips: unknown[], sigs: string[]) {
     if (!source) return;
     // Still inside the click: the browser lets the page make the "ready" sound later.
@@ -353,17 +417,7 @@ export default function Cutter() {
         source_id: source.source_id, quality, turnstile_token: token, clips,
       });
       setSubmitting(false);
-      const final = await poll<JobState>(`/jobs/${job_id}`, setJob, 1000, 20 * 60_000);
-      if (final.status === "error") setJobError(final.error || "Processing failed.");
-      if (final.status === "done") {
-        setResults((rs) => [{
-          jobId: job_id, title: source.title, outputs: final.outputs, sigs,
-          expiresAt: final.expires_at ?? Date.now() / 1000 + (limits?.file_ttl_seconds ?? 3600),
-        }, ...rs.filter((r) => r.jobId !== job_id)]);
-        setJob(null);
-        setDoneToast(final.outputs?.length || 1);
-        playChime();
-      }
+      await followJob({ jobId: job_id, title: source.title, sigs, startedAt: Date.now() });
     } catch (err) {
       setJobError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
