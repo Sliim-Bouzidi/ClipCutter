@@ -63,8 +63,11 @@ export default function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       <LandingBackdrop />
-      {/* Room for the mascot in the backdrop (top half of the image). */}
-      <div aria-hidden className="h-[clamp(130px,22vw,420px)]" />
+      {/* Room for the mascot in the backdrop: its feet end 27.4% of the image's width down (48.7% of its
+          height), and the image is as wide as LandingBackdrop's frame (the window, at least 760 px / 995 px
+          from md). 82 px = the header and the gap above the title (104 px) less ~22 px of air under the feet,
+          so the title sits the same distance below the mascot at every window width. */}
+      <div aria-hidden className="h-[calc(max(100vw,760px)*0.274-82px)] md:h-[calc(max(100vw,995px)*0.274-82px)]" />
       <div className="space-y-2 text-center">
         <h1 className="cc-rise text-xs font-semibold tracking-[0.18em] text-brand uppercase">
           Clip cutter for Kick, Twitch &amp; YouTube
