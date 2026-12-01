@@ -282,3 +282,18 @@ def test_poster_is_capped_at_requested_width_and_never_upscaled(source_video, tm
     huge = tmp_path / "huge.jpg"  # wider than the source: kept at the source's 1920
     pipeline.run(pipeline.preview_args(source_video, 1.0, str(huge), width=4000), 30)
     assert pipeline.media_summary(str(huge))["width"] == 1920
+
+
+def test_an_empty_download_is_an_error_not_a_clip(tmp_path):
+    empty = tmp_path / "empty.mkv"
+    empty.write_bytes(b"")
+    with pytest.raises(pipeline.PipelineError, match="came back empty"):
+        pipeline.require_video(str(empty))
+    junk = tmp_path / "junk.mkv"
+    junk.write_bytes(b"not a video")
+    with pytest.raises(pipeline.PipelineError, match="came back empty"):
+        pipeline.require_video(str(junk))
+
+
+def test_require_video_passes_a_real_video(source_video):
+    assert pipeline.require_video(source_video)["width"] == 1920

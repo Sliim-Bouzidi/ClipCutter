@@ -204,3 +204,39 @@ def test_reach_finds_how_far_back_youtube_still_serves(monkeypatch):
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 12 * 3600))
     young = T0 - 2 * 3600
     assert abs(youtube_live.reach(segs, young, now) - young) <= 5
+
+
+# A YouTube stream that just ended ("post_live"): yt-dlp lists its formats as numbered 2-second pieces.
+def post_live_format(itag: str, count: int = 10, first_sq: int = 0) -> dict:
+    return {"format_id": itag, "target_duration": 2,
+            "fragments": [{"url": f"https://rr1.example/videoplayback?itag={itag}&live=1&sq={first_sq + i}"}
+                          for i in range(count)]}
+
+
+def test_post_live_pieces_are_timed_by_sequence_number():
+    segs = youtube_live.pieces(post_live_format("137", count=3, first_sq=5))
+    assert [(s.start, s.end) for s in segs] == [(10.0, 12.0), (12.0, 14.0), (14.0, 16.0)]
+    # No target duration: the video's length is shared evenly.
+    fmt = post_live_format("137", count=4)
+    del fmt["target_duration"]
+    assert [s.start for s in youtube_live.pieces(fmt, total=10.0)] == [0.0, 2.5, 5.0, 7.5]
+
+
+def test_download_post_live_fetches_only_the_pieces_it_needs(tmp_path, monkeypatch):
+    formats = [post_live_format("137"), post_live_format("140")]
+    monkeypatch.setattr(youtube_live, "post_live_formats", lambda url, q: (formats, 20.0))
+    fetched = []
+    monkeypatch.setattr(youtube_live, "fetch", lambda u, timeout=30: fetched.append(u) or u[-4:].encode())
+    joined = []
+    monkeypatch.setattr(youtube_live, "_join", lambda v, a, shift, out, deadline: joined.append(
+        (open(v, "rb").read(), open(a, "rb").read(), shift)))
+    start = youtube_live.download_post_live("https://www.youtube.com/watch?v=x", "1080p", 5.0, 9.0,
+                                            str(tmp_path / "p.mkv"), deadline=1e18)
+    assert start == 4.0  # the piece holding 5 s starts at 4 s
+    assert joined == [(b"sq=2sq=3sq=4", b"sq=2sq=3sq=4", 0.0)]
+    assert len(fetched) == 6  # 3 video + 3 audio pieces, not the whole stream
+
+
+def test_download_post_live_steps_aside_once_youtube_built_the_replay(tmp_path, monkeypatch):
+    monkeypatch.setattr(youtube_live, "post_live_formats", lambda url, q: None)
+    assert youtube_live.download_post_live("u", "1080p", 5.0, 9.0, str(tmp_path / "p.mkv"), deadline=1e18) is None

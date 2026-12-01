@@ -208,6 +208,8 @@ class SourceInfo:
     # Still live, when the replay's length isn't known (Kick): when the stream went live (epoch seconds), so the
     # page can show how long it has been live. Display only: the clip clock is the replay's.
     live_since: float | None = None
+    # YouTube, just ended: served only as numbered pieces until the replay is built (youtube_live.py).
+    youtube_post_live: bool = False
     # Optional "pick on video" in the page: which player can show this source, and what it needs.
     #   youtube: YouTube's embedded player (video_id)   twitch: Twitch's embedded player (video_id, a VOD)
     #   hls: the page's own player on an HLS stream from the site's CDN (stream_url; Kick allows it, Twitch not)
@@ -447,6 +449,8 @@ def probe(raw_url: str) -> SourceInfo:
             src.seekable = False
             src.notice = ("YouTube doesn't allow seeking back in this live stream. Come back when the "
                           "stream has ended: the replay becomes a normal video.")
+    if parsed.site == "youtube" and info.get("live_status") == "post_live":
+        src.youtube_post_live = True
     if parsed.site == "kick" and src.is_live:
         src.notice = KICK_LIVE_NOTICE
         src.thumbnail = src.thumbnail or kick_live_thumb(info)

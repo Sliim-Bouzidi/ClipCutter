@@ -17,6 +17,7 @@ Anything older than the window is gone from the live playlist: the user is told 
 from __future__ import annotations
 
 import datetime as dt
+import json
 import math
 import os
 import re
@@ -235,10 +236,18 @@ def download(page_url: str, quality: str, stream_start: float, start: float, end
         raise LiveWindowError("The live stream's audio is missing for that time.")
     _write(audio_chosen, audio, deadline, (lambda t: on_seconds(span / 2 + t / 2)) if on_seconds else None)
     # Each input is shifted to start at 0; put the audio where its timestamps say it belongs.
-    shift = audio_chosen[0].start - chosen[0].start
+    _join(video, audio, audio_chosen[0].start - chosen[0].start, out_path, deadline)
+    return chosen[0].start - stream_start
+
+
+def _join(video: str, audio: str, shift: float, out_path: str, deadline: float) -> None:
+    """Mux separately downloaded video and audio into one Matroska file (no re-encode), then delete them.
+
+    `shift`: how far the audio starts after the video (seconds).
+    """
     cmd = [os.getenv("FFMPEG_BIN", "ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
-           "-i", video, "-itsoffset", f"{shift:.3f}", "-i", audio,
-           "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", out_path]
+           "-i", video, "-itsoffset", f"{shift:.3f}", "-i", audio, "-map", "0:v:0", "-map", "1:a:0",
+           "-c", "copy", "-f", "matroska", out_path]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30.0, deadline - time.monotonic()),
                           check=False)
     for leftover in (video, audio):
@@ -247,8 +256,7 @@ def download(page_url: str, quality: str, stream_start: float, start: float, end
         except OSError:
             pass
     if proc.returncode != 0:
-        raise LiveWindowError("Couldn't join the live stream's video and audio.")
-    return chosen[0].start - stream_start
+        raise LiveWindowError("Couldn't join the stream's video and audio.")
 
 
 _MAP_RE = re.compile(r'#EXT-X-MAP:.*URI="([^"]+)"')
@@ -317,19 +325,84 @@ def download_archive(page_url: str, quality: str, start: float, end: float, out_
     audio_segments, audio_init = tracks[1]
     audio_chosen = pick(audio_segments, chosen[0].start, chosen[-1].end)
     write(audio_chosen, audio_init, audio, (lambda t: on_seconds(span / 2 + t / 2)) if on_seconds else None)
-    shift = audio_chosen[0].start - chosen[0].start if audio_chosen else 0.0
-    cmd = [os.getenv("FFMPEG_BIN", "ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
-           "-i", video, "-itsoffset", f"{shift:.3f}", "-i", audio, "-map", "0:v:0", "-map", "1:a:0",
-           "-c", "copy", "-f", "matroska", out_path]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30.0, deadline - time.monotonic()),
-                          check=False)
-    for leftover in (video, audio):
-        try:
-            os.remove(leftover)
-        except OSError:
-            pass
+    _join(video, audio, audio_chosen[0].start - chosen[0].start if audio_chosen else 0.0, out_path, deadline)
+    return chosen[0].start
+
+
+_PIECE_SQ_RE = re.compile(r"[?&/]sq[=/](\d+)")
+
+
+def pieces(fmt: dict, total: float | None = None) -> list[Segment]:
+    """A just-ended YouTube stream's format as its numbered pieces, each with its start (seconds from 0).
+
+    Every piece lasts the format's target duration (2 s on YouTube); piece n starts at n times that. Without
+    a target duration, the video's length is shared evenly between the pieces.
+    """
+    frags = fmt.get("fragments") or []
+    if not frags:
+        return []
+    size = float(fmt.get("target_duration") or 0) or (float(total) / len(frags) if total else 0.0)
+    if size <= 0:
+        raise LiveWindowError("Couldn't tell how long this replay's pieces are.")
+    out = []
+    for i, frag in enumerate(frags):
+        m = _PIECE_SQ_RE.search(frag.get("url") or "")
+        n = int(m.group(1)) if m else i
+        out.append(Segment(frag["url"], float(frag.get("duration") or size), n * size))
+    return out
+
+
+def post_live_formats(page_url: str, quality: str) -> tuple[list[dict], float | None] | None:
+    """The formats yt-dlp picks for a YouTube stream that just ended, and its length, if YouTube still
+    serves them as numbered pieces ([video, audio] or [muxed]). None once it is a normal video again.
+    """
+    from . import ytdlp  # local import: ytdlp imports this module
+
+    cmd = ytdlp.base_args() + ytdlp.format_args(quality) + ["-J", "--", page_url]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=settings.probe_timeout_seconds, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise LiveWindowError("YouTube took too long to answer. Try again in a minute.") from exc
     if proc.returncode != 0:
-        raise LiveWindowError("Couldn't join the stream's video and audio.")
+        raise LiveWindowError(ytdlp.friendly_error(proc.stderr))
+    try:
+        info = json.loads(proc.stdout)
+    except ValueError as exc:
+        raise LiveWindowError("Couldn't read this video's details from YouTube.") from exc
+    formats = info.get("requested_formats") or [info]
+    if not all(f.get("fragments") for f in formats):
+        return None
+    return formats, info.get("duration")
+
+
+def download_post_live(page_url: str, quality: str, start: float, end: float, out_path: str, deadline: float,
+                       on_seconds: Callable[[float], None] | None = None) -> float | None:
+    """A YouTube stream that just ended ("post_live"): download only the pieces covering [start, end].
+
+    Until YouTube finishes building the replay (an hour or more), it serves the video only as numbered
+    2-second pieces. yt-dlp's --download-sections hands ffmpeg the bare format URL, which isn't a playable
+    file then, so the cut came out empty. Returns where the file starts (seconds), or None if YouTube now
+    serves a normal video (then the usual download works).
+    """
+    found = post_live_formats(page_url, quality)
+    if found is None:
+        return None
+    formats, total = found
+    chosen = pick(pieces(formats[0], total), start, end)
+    if not chosen:
+        raise LiveWindowError("That part of the video isn't available yet. Try again in a few minutes.")
+    if len(formats) == 1:
+        _write(chosen, out_path, deadline, on_seconds)
+        return chosen[0].start
+    span = chosen[-1].end - chosen[0].start
+    video, audio = out_path + ".video", out_path + ".audio"
+    _write(chosen, video, deadline, (lambda t: on_seconds(t / 2)) if on_seconds else None)
+    audio_chosen = pick(pieces(formats[1], total), chosen[0].start, chosen[-1].end)
+    if not audio_chosen:
+        raise LiveWindowError("This video's audio is missing for that time.")
+    _write(audio_chosen, audio, deadline, (lambda t: on_seconds(span / 2 + t / 2)) if on_seconds else None)
+    _join(video, audio, audio_chosen[0].start - chosen[0].start, out_path, deadline)
     return chosen[0].start
 
 

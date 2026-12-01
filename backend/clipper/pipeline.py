@@ -285,12 +285,30 @@ def download_section(url: str, quality: str, section: Section, work: str, stem: 
     return max(files, key=os.path.getsize)
 
 
+def require_video(path: str) -> dict:
+    """media_summary(path), or a PipelineError if the file has no video in it (a failed download)."""
+    try:
+        info = media_summary(path) if os.path.getsize(path) else None
+    except (OSError, PipelineError, ValueError):
+        info = None
+    if not info or not info["width"] or info["duration"] <= 0:
+        raise PipelineError("The download came back empty. Try again in a moment.")
+    return info
+
+
 def download_part(url: str, quality: str, section: Section, work: str, stem: str, timeout: float,
                   on_seconds: Callable[[float], None] | None = None, live: dict | None = None) -> tuple[str, float]:
-    """Download a section; returns (file, where the file starts in the source's clock).
+    """Download a section and check it holds video; returns (file, where it starts in the source's clock)."""
+    part, start = _download_part(url, quality, section, work, stem, timeout, on_seconds, live)
+    require_video(part)
+    return part, start
 
-    Normally the file starts at section.start. A YouTube stream that is still live comes from its HLS
-    window in whole 5-second segments, so its file starts at the segment boundary at or before it.
+
+def _download_part(url: str, quality: str, section: Section, work: str, stem: str, timeout: float,
+                   on_seconds: Callable[[float], None] | None = None, live: dict | None = None) -> tuple[str, float]:
+    """Normally the file starts at section.start. A YouTube stream that is still live comes from its HLS
+    window in whole 5-second segments, and one that just ended in whole 2-second pieces, so its file starts
+    at the boundary at or before it.
     """
     if live and live.get("youtube_live") and live.get("stream_start"):
         out = os.path.join(work, f"{stem}.mkv")
@@ -313,6 +331,18 @@ def download_part(url: str, quality: str, section: Section, work: str, stem: str
         except OSError as exc:
             raise PipelineError("Couldn't download the stream's replay. Try again in a moment.") from exc
         return out, start
+    if live and live.get("youtube_post_live"):
+        out = os.path.join(work, f"{stem}.mkv")
+        try:
+            start = youtube_live.download_post_live(url, quality, section.start, section.end, out,
+                                                    time.monotonic() + timeout, on_seconds)
+        except youtube_live.LiveWindowError as exc:
+            raise PipelineError(str(exc)) from exc
+        except OSError as exc:
+            raise PipelineError("Couldn't download the video from YouTube. Try again in a moment.") from exc
+        if start is not None:
+            return out, start
+        # YouTube has finished the replay since the lookup: it's a normal video now.
     return download_section(url, quality, section, work, stem, timeout, on_seconds), section.start
 
 
@@ -347,7 +377,7 @@ def cut_group(url: str, quality: str, duration: float | None, group: list[Clip],
             raise PipelineError("The start is older than what this live stream still keeps. "
                                 "It can be clipped once the stream ends.")
         done_dl += span
-        info = media_summary(part)
+        info = require_video(part)
         summaries.append(info)
         parts.append((part, offset, length, info["has_audio"]))
     progress(0.5)
@@ -363,4 +393,4 @@ def cut_group(url: str, quality: str, duration: float | None, group: list[Clip],
         run(concat_cut_args(parts, first["width"] or 1920, first["height"] or 1080,
                             first["fps"] or 60, out_path), remaining(), on_enc)
     progress(1.0)
-    return media_summary(out_path)
+    return require_video(out_path)
