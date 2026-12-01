@@ -82,6 +82,19 @@ function loadResults(): Result[] {
     return [];
   }
 }
+/** Every change to "Your clips" goes through here: re-read what's stored (another tab may have added or
+ *  removed clips since this tab last looked), apply the change, store it. Writing this tab's own copy
+ *  instead let an open tab's stale list overwrite clips made in another tab. */
+function changeStoredResults(fn: (stored: Result[]) => Result[]): Result[] {
+  const next = fn(loadResults());
+  try {
+    localStorage.setItem(RESULTS_KEY, JSON.stringify(next));
+  } catch {
+    /* storage full or disabled: results still work for this visit */
+  }
+  return next;
+}
+
 function loadPending(): Pending | null {
   try {
     const p = JSON.parse(localStorage.getItem(PENDING_KEY) || "null") as Pending | null;
@@ -119,9 +132,6 @@ export default function Cutter() {
   const [rows, setRows] = useState<ClipRow[]>([newRow(1)]);
   const [job, setJob] = useState<JobState | null>(null);
   const [results, setResults] = useState<Result[]>([]);
-  /** State, not a ref: it turns true in the same render as the loaded list, so the empty initial list is never
-   *  saved over the stored one (React's dev mode runs effects twice, and would then reload that empty list). */
-  const [resultsLoaded, setResultsLoaded] = useState(false);
   const [jobError, setJobError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -140,21 +150,22 @@ export default function Cutter() {
     api<SiteConfig>("/config").then(setConfig).catch(() => setConfig(null));
   }, []);
 
-  // Finished clips survive a reload until their links expire; drop them once expired.
+  // Finished clips survive a reload until their links expire. The stored list is the truth, shared by all
+  // tabs: show it on load, whenever another tab changes it, and each minute (expired clips drop out on read).
   useEffect(() => {
-    setResults(loadResults());
-    setResultsLoaded(true);
-    const id = setInterval(() => setResults((rs) => rs.filter((r) => r.expiresAt > Date.now() / 1000 + 30)), 60_000);
-    return () => clearInterval(id);
+    const show = () => setResults(loadResults());
+    show();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === RESULTS_KEY || e.key === null) show();
+    };
+    window.addEventListener("storage", onStorage);
+    const id = setInterval(show, 60_000);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      clearInterval(id);
+    };
   }, []);
-  useEffect(() => {
-    if (!resultsLoaded) return;
-    try {
-      localStorage.setItem(RESULTS_KEY, JSON.stringify(results));
-    } catch {
-      /* storage full or disabled: results still work for this visit */
-    }
-  }, [results, resultsLoaded]);
+  const changeResults = useCallback((fn: (stored: Result[]) => Result[]) => setResults(changeStoredResults(fn)), []);
 
   const limits = config?.limits;
 
@@ -373,7 +384,7 @@ export default function Cutter() {
         Math.max(1000, p.startedAt + JOB_MAX_MS - Date.now()));
       if (final.status === "error") setJobError(final.error || "Processing failed.");
       if (final.status === "done") {
-        setResults((rs) => [{
+        changeResults((rs) => [{
           jobId: p.jobId, title: p.title, outputs: final.outputs, sigs: p.sigs,
           expiresAt: final.expires_at ?? Date.now() / 1000 + (limits?.file_ttl_seconds ?? 3600),
         }, ...rs.filter((r) => r.jobId !== p.jobId)]);
@@ -659,7 +670,7 @@ export default function Cutter() {
           </div>
           {results.map((r) => (
             <ResultCard key={r.jobId} result={r}
-              onDismiss={() => setResults((rs) => rs.filter((x) => x.jobId !== r.jobId))} />
+              onDismiss={() => changeResults((rs) => rs.filter((x) => x.jobId !== r.jobId))} />
           ))}
         </section>
       )}
