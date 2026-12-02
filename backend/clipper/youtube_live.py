@@ -118,11 +118,12 @@ def extend_back(segments: list[Segment], oldest: float) -> list[Segment]:
 
 
 def reach(segments: list[Segment], stream_start: float, now: float) -> float:
-    """The oldest moment (wall clock) YouTube still serves for this stream: tries ~12 h, 4 h, 1 h back.
+    """The oldest moment (wall clock) YouTube still serves for this stream, at most ~12 h back.
 
-    If none of those is served, the window is shorter: YouTube can't rewind past the broadcaster's last
-    reconnect, so a 24/7 stream whose encoder reconnected 14 minutes ago keeps just 14 minutes. The oldest
-    served segment is then found by bisecting the sequence numbers (what's served runs unbroken up to now).
+    YouTube keeps up to 12 h, but never past the broadcaster's last reconnect: a 24/7 stream whose encoder
+    reconnected 14 minutes (or 92 minutes) ago keeps just that. What's served runs unbroken up to now, so the
+    oldest served segment is found by bisecting the sequence numbers between the playlist's first segment
+    (served) and ~12 h back, trying the usual 12 h / 4 h / 1 h marks first to narrow it down quickly.
     Falls back to what the playlist lists (a stream whose owner turned rewinding off, or URLs without
     sequence numbers).
     """
@@ -133,28 +134,28 @@ def reach(segments: list[Segment], stream_start: float, now: float) -> float:
         except (urllib.error.URLError, OSError):
             return False
 
-    missing: list[Segment] | None = None  # the shortest reach-back that wasn't served
-    for age in REACH_TRIES:
-        oldest = max(stream_start, now - age)
-        if oldest >= segments[0].start:
-            break  # the playlist already reaches that far
-        older = extend_back(segments, oldest)
-        if older is segments:
-            break
-        if served(older[0]):
-            return older[0].start
-        missing = older
-    if missing is None:
+    full = extend_back(segments, max(stream_start, now - REACH_TRIES[0]))
+    if full is segments:
         return segments[0].start
-    # missing[k] is k segments after the unserved one; missing[-len(segments)] is the playlist's first (served).
-    bad, good = 0, len(missing) - len(segments)
+    good = len(full) - len(segments)  # index in `full` of the oldest segment known to be served
+    if served(full[0]):
+        return full[0].start
+    bad = 0  # index of the newest segment known not to be served
+    for age in REACH_TRIES[1:]:
+        i = next((k for k, s in enumerate(full) if s.start >= now - age), good)
+        if not bad < i < good:
+            continue
+        if served(full[i]):
+            good = i
+            break
+        bad = i
     while good - bad > 1:
         mid = (bad + good) // 2
-        if served(missing[mid]):
+        if served(full[mid]):
             good = mid
         else:
             bad = mid
-    return missing[good].start
+    return full[good].start
 
 
 def _opener() -> urllib.request.OpenerDirector:

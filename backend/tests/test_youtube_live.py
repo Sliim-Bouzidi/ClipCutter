@@ -194,9 +194,16 @@ def test_reach_finds_how_far_back_youtube_still_serves(monkeypatch):
     # Kept ~12 h: the first try works.
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 12 * 3600))
     assert now - youtube_live.reach(segs, long_ago, now) >= youtube_live.REACH_TRIES[0] - 5
-    # Kept only ~4 h: the 12 h try fails, the 4 h one works.
+    # Kept 4 h 1 min: the 12 h try fails, the 4 h one works, and the minute beyond it is found too.
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 4 * 3600 - 60))
-    assert abs(now - youtube_live.reach(segs, long_ago, now) - 4 * 3600) <= 5
+    assert abs(now - youtube_live.reach(segs, long_ago, now) - (4 * 3600 + 60)) <= 5
+    # Kept 92 min (encoder reconnect): between the 4 h and 1 h marks, found exactly, not rounded down to 1 h.
+    monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 92 * 60))
+    assert abs(now - youtube_live.reach(segs, long_ago, now) - 92 * 60) <= 5
+    # The playlist itself lists over an hour (as from a home connection), but more is kept: found too.
+    later = T0 + 65 * 60
+    monkeypatch.setattr(youtube_live, "fetch", kept_back_to(T0 - 30 * 60))
+    assert abs(later - youtube_live.reach(segs, long_ago, later) - 95 * 60) <= 5
     # The encoder reconnected 14 min ago (YouTube can't rewind past that): found by bisecting, not 30 s.
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 14 * 60))
     assert abs(now - youtube_live.reach(segs, long_ago, now) - 14 * 60) <= 5
