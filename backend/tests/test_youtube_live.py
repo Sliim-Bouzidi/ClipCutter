@@ -197,6 +197,9 @@ def test_reach_finds_how_far_back_youtube_still_serves(monkeypatch):
     # Kept only ~4 h: the 12 h try fails, the 4 h one works.
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 4 * 3600 - 60))
     assert abs(now - youtube_live.reach(segs, long_ago, now) - 4 * 3600) <= 5
+    # The encoder reconnected 14 min ago (YouTube can't rewind past that): found by bisecting, not 30 s.
+    monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 14 * 60))
+    assert abs(now - youtube_live.reach(segs, long_ago, now) - 14 * 60) <= 5
     # Rewinding off (nothing older served): what the playlist lists.
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(T0))
     assert youtube_live.reach(segs, long_ago, now) == segs[0].start
