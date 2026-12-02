@@ -4,19 +4,29 @@ import { useEffect, useState } from "react";
 
 const MINE = process.env.NEXT_PUBLIC_BUILD_ID || "dev";
 
-/** Checks every minute and on tab focus. Tells a tab left open across a deploy that it runs old code, instead of failing in odd ways. */
+async function buildOf(path: string): Promise<string | null> {
+  try {
+    const r = await fetch(path, { cache: "no-store" });
+    if (!r.ok) return null;
+    const { build } = await r.json();
+    return typeof build === "string" && build ? build : null;
+  } catch {
+    return null; // offline or restarting: try again later
+  }
+}
+
+/** Checks every minute and on tab focus. Tells a tab left open across a deploy that it runs old code, instead of failing in odd ways.
+ *  Watches the website's build and the API's: a deploy that only changes the API leaves the website as it was. */
 export default function UpdateBanner() {
   const [stale, setStale] = useState(false);
   useEffect(() => {
     let alive = true;
+    let apiAtLoad: string | null = null; // the API build this tab first saw
     const check = async () => {
-      try {
-        const r = await fetch("/version", { cache: "no-store" });
-        const { build } = await r.json();
-        if (alive && build && build !== MINE) setStale(true);
-      } catch {
-        /* offline or restarting: try again later */
-      }
+      const [web, apiBuild] = await Promise.all([buildOf("/version"), buildOf("/api/version")]);
+      if (!alive) return;
+      if (apiBuild && !apiAtLoad) apiAtLoad = apiBuild;
+      if ((web && web !== MINE) || (apiBuild && apiBuild !== apiAtLoad)) setStale(true);
     };
     check();
     const id = setInterval(check, 60_000);

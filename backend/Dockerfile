@@ -35,6 +35,8 @@ COPY clipper ./clipper
 COPY tests ./tests
 COPY pyproject.toml requirements-dev.txt docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
+# Which build this is (/api/version): open pages tell their visitor to reload when it changes.
+RUN date +%s > BUILD_ID
 
 USER app
 VOLUME ["/data"]

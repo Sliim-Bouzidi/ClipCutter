@@ -25,6 +25,13 @@ def job(clips, ip="1.2.3.4"):
     return {"source_id": "a" * 32, "quality": "1080p60", "clips": clips}, {"x-forwarded-for": ip}
 
 
+def test_version_names_the_build_and_is_never_cached(client):
+    r = client.get("/api/version")
+    assert r.status_code == 200
+    assert r.json() == {"build": api.BUILD_ID}
+    assert r.headers["cache-control"] == "no-store"
+
+
 def test_rejects_bad_url(client):
     r = client.post("/api/probe", json={"url": "https://evil.com/x"})
     assert r.status_code == 400 and "Kick, Twitch and YouTube" in r.json()["detail"]

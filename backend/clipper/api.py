@@ -95,6 +95,24 @@ def health() -> dict:
     return {"ok": True}
 
 
+def _build_id() -> str:
+    """The build this API runs (written into the image by the Dockerfile); "dev" outside one."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "BUILD_ID")) as f:
+            return f.read().strip() or "dev"
+    except OSError:
+        return "dev"
+
+
+BUILD_ID = _build_id()
+
+
+@app.get("/api/version")
+def version() -> JSONResponse:
+    # A deploy that only changes the API leaves the website running as it was: open pages watch this too.
+    return JSONResponse({"build": BUILD_ID}, headers={"cache-control": "no-store"})
+
+
 @app.get("/api/config")
 def config() -> dict:
     return {
