@@ -120,9 +120,20 @@ def extend_back(segments: list[Segment], oldest: float) -> list[Segment]:
 def reach(segments: list[Segment], stream_start: float, now: float) -> float:
     """The oldest moment (wall clock) YouTube still serves for this stream: tries ~12 h, 4 h, 1 h back.
 
+    If none of those is served, the window is shorter: YouTube can't rewind past the broadcaster's last
+    reconnect, so a 24/7 stream whose encoder reconnected 14 minutes ago keeps just 14 minutes. The oldest
+    served segment is then found by bisecting the sequence numbers (what's served runs unbroken up to now).
     Falls back to what the playlist lists (a stream whose owner turned rewinding off, or URLs without
     sequence numbers).
     """
+    def served(seg: Segment) -> bool:
+        try:
+            fetch(seg.uri, timeout=15)
+            return True
+        except (urllib.error.URLError, OSError):
+            return False
+
+    missing: list[Segment] | None = None  # the shortest reach-back that wasn't served
     for age in REACH_TRIES:
         oldest = max(stream_start, now - age)
         if oldest >= segments[0].start:
@@ -130,12 +141,20 @@ def reach(segments: list[Segment], stream_start: float, now: float) -> float:
         older = extend_back(segments, oldest)
         if older is segments:
             break
-        try:
-            fetch(older[0].uri, timeout=15)
+        if served(older[0]):
             return older[0].start
-        except (urllib.error.URLError, OSError):
-            continue
-    return segments[0].start
+        missing = older
+    if missing is None:
+        return segments[0].start
+    # missing[k] is k segments after the unserved one; missing[-len(segments)] is the playlist's first (served).
+    bad, good = 0, len(missing) - len(segments)
+    while good - bad > 1:
+        mid = (bad + good) // 2
+        if served(missing[mid]):
+            good = mid
+        else:
+            bad = mid
+    return missing[good].start
 
 
 def _opener() -> urllib.request.OpenerDirector:
