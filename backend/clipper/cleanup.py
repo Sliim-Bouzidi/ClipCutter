@@ -33,6 +33,9 @@ def sweep(now: float | None = None) -> int:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s cleanup %(message)s")
+    from .monitoring import init
+
+    init("cleanup")
     os.makedirs(settings.output_dir, exist_ok=True)
     os.makedirs(settings.work_dir, exist_ok=True)
     interval = int(os.getenv("CLEANUP_INTERVAL_SECONDS", "120"))

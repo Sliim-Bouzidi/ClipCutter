@@ -11,6 +11,8 @@ x-backend: &backend
   environment:
     REDIS_URL: redis://redis:6379/0
     DATA_DIR: /data
+    # Which build is running (the commit, on the server): error reports say which version failed.
+    IMAGE_TAG: ${BACKEND_TAG:-${IMAGE_TAG:-latest}}
   volumes:
     - media:/data
     # Optional yt-dlp cookies (see README). Mounted read-only.

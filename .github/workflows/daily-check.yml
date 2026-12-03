@@ -1,0 +1,91 @@
+# Every day: does clipping still work on the real sites, from the server's own connection?
+# Runs backend/clipper/canary.py in a cut worker on the server (a lookup and a few seconds' download for
+# YouTube, live YouTube far back, Twitch and Kick, plus free disk space). When it fails, it opens a GitHub issue
+# labelled daily-check (GitHub emails you), or comments on the open one; when it passes again, it closes it.
+# The tests can't catch this: they use recorded answers, and the sites change theirs (see canary.py).
+name: Daily check
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 06:17 UTC every day
+  # A "Run workflow" button on the Actions tab, to check right now (e.g. after a fix).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write # open, comment on and close the daily-check issue
+
+concurrency:
+  group: daily-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # Off until the server is set up for deployments (the same variables as cd.yml).
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Set up SSH to the server
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER || 'azureuser' }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ServerAliveInterval 30
+          EOF
+      - name: Run the check on the server
+        id: check
+        run: |
+          set +e
+          # A server that can't be reached fails the check too: that is worth an issue as well.
+          ssh server 'timeout 1200 docker exec clip-cutter-worker-1 python -m clipper.canary' > report.md 2>&1
+          code=$?
+          set -e
+          cat report.md
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: Open or update the issue
+        if: steps.check.outputs.code != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create daily-check --color B60205 --description "The daily check against the real sites failed" 2>/dev/null || true
+          { echo "The daily check failed on $(date -u '+%Y-%m-%d %H:%M UTC') ([run]($RUN_URL)):"; echo; cat report.md
+            echo; echo "Run it again after a fix: Actions → Daily check → Run workflow."; } > body.md
+          open=$(gh issue list --label daily-check --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file body.md
+          else
+            gh issue create --title "Daily check failed: clipping is broken somewhere" --label daily-check --body-file body.md
+          fi
+          exit 1
+      - name: Close the issue now that it passes
+        if: steps.check.outputs.code == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          { echo "Passing again ([run]($RUN_URL)):"; echo; cat report.md; } > body.md
+          for n in $(gh issue list --label daily-check --state open --json number --jq '.[].number'); do
+            gh issue comment "$n" --body-file body.md
+            gh issue close "$n"
+          done
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

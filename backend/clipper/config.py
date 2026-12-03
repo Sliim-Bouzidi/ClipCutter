@@ -55,6 +55,8 @@ class Settings:
 
     # yt-dlp network options (datacenter IPs often get blocked)
     ytdlp_proxy: str = field(default_factory=lambda: _str("YTDLP_PROXY", ""))
+    # Error reports (monitoring.py): off when empty.
+    sentry_dsn: str = field(default_factory=lambda: _str("SENTRY_DSN", ""))
     ytdlp_cookies_file: str = field(default_factory=lambda: _str("YTDLP_COOKIES_FILE", ""))
     ytdlp_extra_sleep: float = field(default_factory=lambda: _float("YTDLP_SLEEP_REQUESTS", 0))
 

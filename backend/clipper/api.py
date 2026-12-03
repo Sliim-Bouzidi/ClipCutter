@@ -12,10 +12,12 @@ from rq.exceptions import NoSuchJobError
 from rq.job import Job, JobStatus
 from rq.registry import StartedJobRegistry
 
-from . import ratelimit, signing, store, tasks, turnstile, ytdlp
+from . import monitoring, ratelimit, signing, store, tasks, turnstile, ytdlp
 from .config import settings
 from .timeparse import TimeError, format_time, parse_time
 from .urls import UrlError, parse_url
+
+monitoring.init("api")
 
 app = FastAPI(title="Clip Cutter API", docs_url=None, redoc_url=None, openapi_url=None)
 

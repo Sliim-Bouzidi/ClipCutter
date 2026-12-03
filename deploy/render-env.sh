@@ -40,7 +40,7 @@ fetch() {
 
 value() { cat "$work/$1"; }
 
-for name in secret-key contact-email acme-email ytdlp-proxy turnstile-secret-key ytdlp-cookies; do
+for name in secret-key contact-email acme-email ytdlp-proxy turnstile-secret-key ytdlp-cookies sentry-dsn; do
   fetch "$name" "$work/$name"
 done
 for name in secret-key contact-email acme-email; do
@@ -74,6 +74,7 @@ umask 077
   echo "YTDLP_PROXY=$(value ytdlp-proxy)"
   echo "TURNSTILE_SECRET_KEY=$(value turnstile-secret-key)"
   echo "YTDLP_COOKIES_FILE=$cookies_file"
+  echo "SENTRY_DSN=$(value sentry-dsn)"  # optional: error reports are off while it is empty
 } > "$work/env"
 mv "$work/env" .env
 echo "==> .env written: settings from deploy/prod.env, secrets from Key Vault $vault"
