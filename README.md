@@ -220,9 +220,10 @@ Same shape as Qrayti's pipeline:
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | every pull request, and first stage of CD | backend tests with real ffmpeg, web build, compose/shell/Terraform checks |
+| `ci.yml` | every pull request, and first stage of CD | backend tests with real ffmpeg, web tests and build, compose/shell/Terraform checks |
 | `cd.yml` | every push to `main` (not docs/Terraform-only) | CI → build `backend` and `web` images tagged by commit → **Trivy** scan (critical CVEs block) → publish to `ghcr.io/sliim-bouzidi/clipcutter-*` → SSH to the server → `deploy/deploy.sh`: `.env` from `prod.env` + **Key Vault**, pull, start, health check over HTTPS, **automatic rollback** to the previous version on failure |
 | `terraform.yml` | pull requests touching `infra/terraform/`, `main`, every Monday | `terraform plan` against Azure via **OIDC** (read-only); fails on drift |
+| `daily-check.yml` | every day at 06:17 UTC, or by hand | the real sites, from the server: see [Monitoring](#monitoring) |
 
 Deployments stay off until you set these in **GitHub → Settings → Secrets and variables → Actions**
 (`terraform apply` prints the values):
@@ -252,6 +253,7 @@ The server's `.env` is rebuilt on every deploy by `deploy/render-env.sh`, from t
 | `ytdlp-proxy` | `YTDLP_PROXY` | optional |
 | `turnstile-secret-key` | `TURNSTILE_SECRET_KEY` | optional |
 | `ytdlp-cookies` | `secrets/cookies.txt` | optional: a `cookies.txt` from a **throwaway** Google account, so YouTube works from the datacenter IP |
+| `sentry-dsn` | `SENTRY_DSN` | optional: error reports to Sentry ([Monitoring](#monitoring)); off while unset |
 
 Change one, then redeploy (Actions → CD → Run workflow):
 
@@ -281,6 +283,33 @@ want to approve each deployment. Tip: make the two `clipcutter-*` packages publi
 package settings) so a fresh server can pull them without logging in; `install.sh` then skips building.
 Dependabot (`.github/dependabot.yml`) proposes weekly updates for actions, Python, the website's npm
 packages (its pnpm lockfile) and base images.
+
+## Monitoring
+
+Three things tell you something is wrong before users do. None needs a server of its own.
+
+**Daily check** (`.github/workflows/daily-check.yml`, `backend/clipper/canary.py`). Every day, on the server
+(its own connection matters: YouTube answers a datacenter differently from a home), it looks up and downloads
+a few seconds of: a YouTube video, a 24/7 YouTube live stream from ~12 h back, a Twitch replay and a Kick replay
+(big channels' newest finished ones, so they never expire). It also fails if the data disk is over 80 % full.
+When something fails it opens a GitHub issue labelled `daily-check` (GitHub emails you) with what broke, and
+closes it when the check passes again. Run it now: Actions → Daily check → Run workflow. On the server by hand:
+`docker exec clip-cutter-worker-1 python -m clipper.canary`. The tests can't catch these: they use recorded
+answers, and the sites change theirs.
+
+**Error reports** ([Sentry](https://sentry.io), free plan). An unexpected error in the API, a worker job or the
+cleanup is emailed to you with where it happened, how often, and which build (commit) it ran. Create a Python
+project in Sentry, copy its DSN, then:
+
+```bash
+az keyvault secret set --vault-name clipcutter-kv-87c7e5 -n sentry-dsn --value "https://...@....ingest.sentry.io/..."
+```
+
+and redeploy (Actions → CD → Run workflow). No request bodies, cookies or IP addresses are sent.
+
+**Uptime** (outside the server, so it notices when the server itself is down). With a free monitor such as
+[UptimeRobot](https://uptimerobot.com) or [Better Stack](https://betterstack.com/uptime), watch
+`https://clip-cutter.app/api/health` every 5 minutes (keyword `ok` optional) and email on failure.
 
 ## Updating yt-dlp
 
@@ -370,8 +399,8 @@ docker compose run --rm --no-deps api test
 # or locally
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q
 
-# the website: types and the Next.js build, as CI runs them
-cd web && pnpm install --frozen-lockfile && pnpm run build
+# the website: its tests, types and the Next.js build, as CI runs them
+cd web && pnpm install --frozen-lockfile && pnpm test && pnpm run build
 ```
 
 They cover URL validation, time parsing, the cut pipeline (command building, exact 1080p60 + AAC output,
@@ -388,6 +417,8 @@ backend/            FastAPI + RQ worker (one image)
   clipper/tasks.py      worker jobs (probe, preview, cut)
   clipper/api.py        HTTP API, limits, signed downloads
   clipper/cleanup.py    file expiry
+  clipper/canary.py     the daily check against the real sites
+  clipper/monitoring.py error reports (Sentry), off until SENTRY_DSN is set
 web/                Next.js UI + legal pages
 docker-compose.yml       local stack
 docker-compose.prod.yml  + Caddy/HTTPS
@@ -397,6 +428,7 @@ deploy/deploy.sh         server side of CD: pull, start, health check, rollback
 infra/terraform/azure/   Azure VM, network, firewall, public IP
 .github/workflows/ci.yml   tests and checks (pull requests + first stage of CD)
 .github/workflows/cd.yml   build, scan, publish, deploy
+.github/workflows/daily-check.yml  the daily check, with a GitHub issue when it fails
 ```
 
 ## License

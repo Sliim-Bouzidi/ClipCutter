@@ -24,7 +24,7 @@ case "$1" in
   worker)
     shift
     # Queues to listen on, e.g. "worker cut" or "worker probe".
-    exec rq worker --url "${REDIS_URL:-redis://redis:6379/0}" --with-scheduler "${@:-cut}"
+    exec rq worker --url "${REDIS_URL:-redis://redis:6379/0}" -c clipper.rq_settings --with-scheduler "${@:-cut}"
     ;;
   cleanup)
     exec python -m clipper.cleanup
