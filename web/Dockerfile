@@ -1,16 +1,17 @@
 # syntax=docker/dockerfile:1
 FROM node:24-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+# pnpm comes from corepack, at the version package.json's "packageManager" names.
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable pnpm
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 
-FROM node:24-alpine AS build
-WORKDIR /app
+FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # A new id per build: open pages notice a deploy and offer to reload (components/UpdateBanner.tsx).
-RUN NEXT_PUBLIC_BUILD_ID="$(date +%s)" npm run build
+RUN NEXT_PUBLIC_BUILD_ID="$(date +%s)" pnpm run build
 
 FROM node:24-alpine AS run
 WORKDIR /app

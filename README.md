@@ -45,6 +45,10 @@ Open http://localhost:3000. To generate a `SECRET_KEY`:
 > Port 3000 is for local use only: the Next.js proxy trusts `X-Forwarded-For`, so don't expose it to the
 > internet. In production Caddy sits in front and sets the real client IP.
 
+To work on the website alone, with hot reload, run it with [pnpm](https://pnpm.io) (the version is pinned
+in `web/package.json`; `corepack enable pnpm` provides it) while `docker compose up` serves the API:
+`cd web && pnpm install && pnpm run dev`.
+
 ## How it works
 
 Only the needed seconds are downloaded (`yt-dlp --download-sections`), then re-encoded frame-accurately with
@@ -275,7 +279,8 @@ Azure credential is stored in GitHub. That identity can read, never change. `ter
 Also create an environment named `production` (Settings → Environments); add required reviewers there if you
 want to approve each deployment. Tip: make the two `clipcutter-*` packages public on GitHub (Packages →
 package settings) so a fresh server can pull them without logging in; `install.sh` then skips building.
-Dependabot (`.github/dependabot.yml`) proposes weekly updates for actions, Python, npm and base images.
+Dependabot (`.github/dependabot.yml`) proposes weekly updates for actions, Python, the website's npm
+packages (its pnpm lockfile) and base images.
 
 ## Updating yt-dlp
 
@@ -364,6 +369,9 @@ docker compose run --rm --no-deps api test
 
 # or locally
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q
+
+# the website: types and the Next.js build, as CI runs them
+cd web && pnpm install --frozen-lockfile && pnpm run build
 ```
 
 They cover URL validation, time parsing, the cut pipeline (command building, exact 1080p60 + AAC output,
