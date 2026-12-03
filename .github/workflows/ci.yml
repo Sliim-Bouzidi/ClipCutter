@@ -99,7 +99,7 @@ jobs:
           .venv/bin/python -m pytest -q
 
   web:
-    name: Web build (types + Next.js)
+    name: Web tests + build (types + Next.js)
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
@@ -115,6 +115,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+        working-directory: web
+      # The page's own rules (lib/*.test.ts), e.g. the oldest live moment, which must match the server's.
+      - run: pnpm test
         working-directory: web
       - run: pnpm run build
         working-directory: web

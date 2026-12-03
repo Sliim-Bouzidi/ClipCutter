@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, poll, type JobState, type Output, type SiteConfig, type Source } from "@/lib/api";
+import { earliestStart as liveEarliestStart, runningFor } from "@/lib/live";
 import { cleanTimeInput, formatBytes, formatTime, smartParseTime } from "@/lib/time";
 import { ClipPlayer } from "./ClipPlayer";
 import { ClipShareButton } from "./Share";
@@ -64,14 +65,6 @@ function clipLength(s: number, e: number): number {
 }
 
 /** "1080p30" -> "1080p", "720p60" -> "720p60": the names YouTube shows. */
-// How long a live stream has been running: "4 min", "1 h 43 min", "72 days".
-function runningFor(seconds: number): string {
-  const min = Math.max(0, Math.floor(seconds / 60));
-  if (min < 60) return `${min} min`;
-  if (min < 48 * 60) return min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min / 60} h`;
-  return `${Math.floor(min / 1440)} days`;
-}
-
 function qualityName(q: string): string {
   return q.replace(/p(24|25|30)$/, "p");
 }
@@ -190,14 +183,8 @@ export default function Cutter() {
   const videoLength: number | null = !source?.duration ? null
     : source.is_live && source.probed_at && nowSec ? source.duration + Math.max(0, nowSec - source.probed_at)
     : source.duration;
-  // YouTube, still live: it keeps live_window_keep seconds behind the live edge, never less than what it held at
-  // lookup. Past that, the oldest time moves forward with the edge (+10 s margin); a stream younger than 12 h
-  // keeps its start. Same rule as the server (store.earliest_start).
-  const earliestStart: number | null = !(source?.youtube_live && source.live_window_start != null
-    && source.probed_at && nowSec) ? null
-    : source.live_window_keep != null && videoLength
-      ? Math.max(source.live_window_start, videoLength - source.live_window_keep + 10)
-      : source.live_window_start + Math.max(0, nowSec - source.probed_at) + 10;
+  // YouTube, still live: the oldest moment it still keeps (lib/live.ts; the same rule as the server).
+  const earliestStart = liveEarliestStart(source, videoLength, nowSec);
   // Live YouTube: times count from 0:00, the oldest moment that could still be clipped when the stream was
   // looked up, to the live edge. A stream younger than ~12 h simply counts from its start; a 24/7 stream from
   // ~12 h ago. Its own clock (hours since it began, "16196:42:30") would mean nothing to anyone.
