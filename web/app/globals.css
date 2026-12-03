@@ -240,6 +240,10 @@ body {
   .cc-range input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; }
 }
 
+/* Features page. Reveal (components/Reveal.tsx): blocks below the screen wait hidden, then glide in. */
+.cc-reveal { transition: opacity 0.9s var(--cc-out), transform 1s var(--cc-out), filter 0.9s var(--cc-out); }
+.cc-reveal[data-reveal="wait"] { opacity: 0; transform: translateY(36px) scale(0.985); filter: blur(6px); }
+
 @media (prefers-reduced-motion: reduce) {
   .cc-brand-glow, .cc-rise, .cc-pop, .cc-shimmer { animation: none; }
   .cc-story *, .cc-story { transition-duration: 0s !important; transition-delay: 0s !important; }
