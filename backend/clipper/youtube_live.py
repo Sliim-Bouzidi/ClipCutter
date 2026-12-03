@@ -36,8 +36,10 @@ USER_AGENT = "Mozilla/5.0 (compatible; ClipCutter)"
 _PDT_RE = re.compile(r"#EXT-X-PROGRAM-DATE-TIME:(\S+)")
 _INF_RE = re.compile(r"#EXTINF:([0-9.]+)")
 _SQ_RE = re.compile(r"/sq/(\d+)/")
-# A segment URL's "lmt" names the broadcaster's encoder session: it changes at every reconnect.
-_LMT_RE = re.compile(r"/lmt%3D\d+")
+# A segment URL's "lmt" names the broadcaster's encoder session: it changes at every reconnect. It is the value
+# of one or two path pairs: /govp/lmt%3D381/ from a home connection, /goap/lmt%3D381/govp/lmt%3D381/ from the
+# server. A URL's path is name/value pairs, so the whole pair goes (only the value: 400 Bad Request).
+_LMT_RE = re.compile(r"/go[a-z]p/[^/]*lmt%3D\d+[^/]*")
 
 # How long YouTube keeps a live stream for rewinding: 12 hours at most.
 DVR_SECONDS = 12 * 3600
@@ -121,7 +123,7 @@ def extend_back(segments: list[Segment], oldest: float) -> list[Segment]:
         return segments
     sq = int(m.group(1))
     count = min(sq, math.ceil((first.start - oldest) / first.duration))
-    uri = _LMT_RE.sub("", first.uri, count=1)
+    uri = _LMT_RE.sub("", first.uri)
     older = [Segment(uri.replace(f"/sq/{sq}/", f"/sq/{sq - k}/", 1), first.duration,
                      first.start - k * first.duration) for k in range(count, 0, -1)]
     return older + segments
@@ -138,11 +140,18 @@ def reach(segments: list[Segment], stream_start: float, now: float) -> float:
     sequence numbers).
     """
     def served(seg: Segment) -> bool:
-        try:
-            fetch(seg.uri, timeout=15)
-            return True
-        except (urllib.error.URLError, OSError):
-            return False
+        # Only a 4xx means "not kept". YouTube sometimes answers a kept segment with 503, and one false
+        # "not kept" sends the bisection the wrong way: 5xx and timeouts are tried again.
+        for _ in range(3):
+            try:
+                fetch(seg.uri, timeout=15)
+                return True
+            except urllib.error.HTTPError as exc:
+                if exc.code < 500:
+                    return False
+            except (urllib.error.URLError, OSError):
+                pass
+        return False
 
     full = extend_back(segments, max(stream_start, now - REACH_TRIES[0]))
     if full is segments:
