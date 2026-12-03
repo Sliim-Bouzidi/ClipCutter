@@ -190,9 +190,14 @@ export default function Cutter() {
   const videoLength: number | null = !source?.duration ? null
     : source.is_live && source.probed_at && nowSec ? source.duration + Math.max(0, nowSec - source.probed_at)
     : source.duration;
-  // YouTube, still live: only its last ~hour can be clipped, and that window slides forward (+10 s margin).
-  const earliestStart: number | null = source?.youtube_live && source.live_window_start != null && source.probed_at
-    && nowSec ? source.live_window_start + Math.max(0, nowSec - source.probed_at) + 10 : null;
+  // YouTube, still live: it keeps live_window_keep seconds behind the live edge, never less than what it held at
+  // lookup. Past that, the oldest time moves forward with the edge (+10 s margin); a stream younger than 12 h
+  // keeps its start. Same rule as the server (store.earliest_start).
+  const earliestStart: number | null = !(source?.youtube_live && source.live_window_start != null
+    && source.probed_at && nowSec) ? null
+    : source.live_window_keep != null && videoLength
+      ? Math.max(source.live_window_start, videoLength - source.live_window_keep + 10)
+      : source.live_window_start + Math.max(0, nowSec - source.probed_at) + 10;
   // Live YouTube: times count from 0:00, the oldest moment that could still be clipped when the stream was
   // looked up, to the live edge. A stream younger than ~12 h simply counts from its start; a 24/7 stream from
   // ~12 h ago. Its own clock (hours since it began, "16196:42:30") would mean nothing to anyone.

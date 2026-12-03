@@ -159,6 +159,28 @@ def test_youtube_live_rejects_starts_older_than_the_window(client):
     assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "3.3.3.4"}).status_code == 200
 
 
+def test_youtube_live_kept_from_its_start_allows_zero(client):
+    # Live 1 h 40 min, looked up 10 min ago, kept from its start: 0:00 is still there (nothing is dropped
+    # before the stream outgrows the 12 h YouTube keeps). It used to slide: "start at 10:10 or later".
+    store.put_json("source:" + "d" * 32, {"url": "https://www.youtube.com/watch?v=x", "duration": 6000,
+                                           "seekable": True, "is_live": True, "youtube_live": True,
+                                           "live_window_start": 0, "live_window_keep": 42900, "stream_start": 1,
+                                           "probed_at": store.now() - 600}, 600, client.redis)
+    body = {"source_id": "d" * 32, "quality": "1080p60", "clips": [{"start": "0:00", "end": "0:30"}]}
+    assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "3.3.4.1"}).status_code == 200
+    # A 24/7 stream keeping 12 h, looked up 10 min ago: its first 10 min (+10 s margin) are gone.
+    store.put_json("source:" + "e" * 32, {"url": "https://www.youtube.com/watch?v=x", "duration": 360000,
+                                           "seekable": True, "is_live": True, "youtube_live": True,
+                                           "live_window_start": 360000 - 42900, "live_window_keep": 42900,
+                                           "stream_start": 1, "probed_at": store.now() - 600}, 600, client.redis)
+    zero = 360000 - 42900
+    body = {"source_id": "e" * 32, "quality": "1080p60", "clips": [{"start": zero + 590, "end": zero + 620}]}
+    r = client.post("/api/jobs", json=body, headers={"x-forwarded-for": "3.3.4.2"})
+    assert r.status_code == 400 and "no longer reachable" in r.json()["detail"]
+    body["clips"] = [{"start": zero + 700, "end": zero + 730}]
+    assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "3.3.4.3"}).status_code == 200
+
+
 def test_last_n_seconds_clip_needs_no_times(client):
     body = {"source_id": "a" * 32, "quality": "1080p60", "clips": [{"name": "Last 30 s", "last": 30}]}
     r = client.post("/api/jobs", json=body, headers={"x-forwarded-for": "2.2.2.2"})

@@ -72,7 +72,17 @@ def current_duration(src: dict) -> float | None:
 
 
 def earliest_start(src: dict) -> float | None:
-    """YouTube, still live: the oldest time its rolling window still holds (+10 s margin), or None."""
+    """YouTube, still live: the oldest time its window still holds, or None.
+
+    Never before the window's start at lookup. YouTube keeps `live_window_keep` seconds behind the live edge, so
+    once the edge is further past it than that, the oldest time moves forward with the edge (+10 s margin). A
+    stream younger than 12 h is kept from its start: 0:00 stays reachable until it outgrows the 12 h.
+    """
     if not (src.get("youtube_live") and src.get("live_window_start") is not None and src.get("probed_at")):
         return None
-    return float(src["live_window_start"]) + max(0, now() - int(src["probed_at"])) + 10
+    start = float(src["live_window_start"])
+    position = current_duration(src)
+    keep = src.get("live_window_keep")
+    if keep is None or not position:  # looked up before keep was recorded: what was kept then, sliding
+        return start + max(0, now() - int(src["probed_at"])) + 10
+    return max(start, position - float(keep) + 10)
