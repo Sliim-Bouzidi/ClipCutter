@@ -309,3 +309,19 @@ def test_an_empty_download_is_an_error_not_a_clip(tmp_path):
 
 def test_require_video_passes_a_real_video(source_video):
     assert pipeline.require_video(source_video)["width"] == 1920
+
+
+@pytest.mark.parametrize("site, is_live, own", [("twitch", False, True), ("twitch", True, True),
+                                                ("kick", True, True), ("kick", False, False),
+                                                ("youtube", False, False)])
+def test_which_replays_download_piece_by_piece(tmp_path, monkeypatch, site, is_live, own):
+    # Twitch replays, finished ones too, are fMP4 pieces: the server's ffmpeg (7.1) read them from the start
+    # without reaching the asked time, so the app takes just the pieces itself. Others go through yt-dlp.
+    calls = []
+    monkeypatch.setattr(pipeline.youtube_live, "download_archive",
+                        lambda url, q, s, e, out, deadline, on=None: calls.append("own") or 590.0)
+    monkeypatch.setattr(pipeline, "download_section", lambda *a, **k: calls.append("yt-dlp") or "part.mkv")
+    section = plan_section(600, 610, 7200)
+    pipeline._download_part("https://x", "1080p60", section, str(tmp_path), "p", 60,
+                            live={"site": site, "is_live": is_live})
+    assert calls == ["own" if own else "yt-dlp"]
