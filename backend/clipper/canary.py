@@ -23,7 +23,7 @@ from typing import Callable
 
 from . import pipeline, ytdlp
 from .config import settings
-from .pipeline import Section
+from .pipeline import Clip
 
 # A YouTube video that has been up since 2005.
 YOUTUBE_VIDEO = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
@@ -51,16 +51,21 @@ def _json(args: list[str], url: str) -> dict:
 
 
 def _download(src: ytdlp.SourceInfo, start: float, length: float) -> str:
-    """Download [start, start + length] of a looked-up source the way a cut does; describe what came back."""
+    """Cut [start, start + length] of a looked-up source as a user's cut does (download + encode to the MP4);
+    describe the file that came out."""
     work = tempfile.mkdtemp(prefix="canary-", dir=settings.work_dir if os.path.isdir(settings.work_dir) else None)
     try:
-        section = Section(start=start, end=start + length, offset=0.0, length=length)
-        live = src.to_dict() if (src.youtube_live or src.youtube_post_live or src.is_live) else None
-        part, _ = pipeline.download_part(src.url, QUALITY, section, work, "canary", timeout=180, live=live)
-        info = pipeline.media_summary(part)
+        out = os.path.join(work, "clip.mp4")
+        clip = Clip(name="canary", start=start, end=start + length)
+        # The whole source, as every cut passes it (tasks.py): the downloader picks its path from it.
+        pipeline.cut_group(src.url, QUALITY, src.duration, [clip], work, out, time.monotonic() + 240,
+                           lambda _: None, "canary", live=src.to_dict())
+        info = pipeline.media_summary(out)
         if not info["has_audio"]:
-            raise CheckFailed(f"the download has no audio ({info['width']}x{info['height']})")
-        return f"{info['duration']:.0f} s of {info['width']}x{info['height']} with audio"
+            raise CheckFailed(f"the clip has no audio ({info['width']}x{info['height']})")
+        if abs(info["duration"] - length) > 0.5:
+            raise CheckFailed(f"the clip lasts {info['duration']:.2f} s, not {length:.0f} s")
+        return f"{info['duration']:.2f} s clip, {info['width']}x{info['height']} with audio"
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
