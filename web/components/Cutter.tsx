@@ -501,7 +501,7 @@ export default function Cutter() {
                 : <span className="pill">Not live</span>}
               {source.is_live && videoLength ? (
                 <span className="pill font-mono" title="Where the stream's replay is now. It keeps counting.">
-                  Live now {ft(Math.floor(videoLength))}
+                  Live now {formatTime(Math.max(0, Math.floor(videoLength - zero)))}
                 </span>
               ) : source.is_live && source.live_since && nowSec ? (
                 <span className="pill font-mono" title="How long the stream has been live. It keeps counting.">
@@ -516,7 +516,7 @@ export default function Cutter() {
               )}
               {earliestStart !== null && earliestStart - zero > 30 && (
                 <span className="pill font-mono" title="The oldest moment of this live stream YouTube still lets us reach">
-                  Clip from {ft(Math.ceil(earliestStart))}
+                  Clip from {formatTime(Math.max(0, Math.ceil(earliestStart - zero)))}
                 </span>
               )}
               {source.uploader && <span className="pill">{source.uploader}</span>}

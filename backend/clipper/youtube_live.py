@@ -6,7 +6,8 @@ downloaded"). YouTube's live HLS playlist, though, lists recent 5-second MPEG-TS
 a home connection, only ~30 s from a datacenter IP. But every segment's URL carries its sequence number
 (/sq/<n>/), and YouTube still serves older numbers for as long as it keeps the stream (its "DVR", up to ~12 h):
 the timestamps burned into a 24/7 stream's picture matched exactly 3 h and 11 h back, from home and from the
-Azure server (2026-11-30). So older segments are built from the oldest listed one (extend_back). So:
+Azure server (2026-11-30). So older segments are built from the oldest listed one (extend_back), leaving
+out its encoder-session tag (lmt), which changes at every reconnect. So:
 
   stream clock (what the user types, 0 = stream start) --(stream_start epoch)--> wall-clock time
   --(segment timestamps)--> the segments covering the clip, downloaded and joined into one .ts
@@ -35,6 +36,8 @@ USER_AGENT = "Mozilla/5.0 (compatible; ClipCutter)"
 _PDT_RE = re.compile(r"#EXT-X-PROGRAM-DATE-TIME:(\S+)")
 _INF_RE = re.compile(r"#EXTINF:([0-9.]+)")
 _SQ_RE = re.compile(r"/sq/(\d+)/")
+# A segment URL's "lmt" names the broadcaster's encoder session: it changes at every reconnect.
+_LMT_RE = re.compile(r"/lmt%3D\d+")
 
 # How long YouTube keeps a live stream for rewinding: 12 hours at most.
 DVR_SECONDS = 12 * 3600
@@ -103,6 +106,12 @@ def extend_back(segments: list[Segment], oldest: float) -> list[Segment]:
 
     The oldest listed segment's URL has its sequence number; the ones before it are the same URL with a smaller
     number, each one segment duration earlier. Unchanged if the URLs have no sequence number.
+
+    The URL's lmt is left out: it names the encoder session the listed segment came from, and a 24/7 stream's
+    encoder reconnects a few times a day. With the listed lmt, every segment from before the last reconnect
+    answered 404, so only the minutes since it looked rewindable (11 min of the 12 h YouTube kept, 2026-12-03).
+    Without it, YouTube serves any segment it keeps, from any session. The segments' own timestamps advance
+    5 s per number across reconnects, as YouTube's player counts.
     """
     if not segments or segments[0].start <= oldest:
         return segments
@@ -112,7 +121,8 @@ def extend_back(segments: list[Segment], oldest: float) -> list[Segment]:
         return segments
     sq = int(m.group(1))
     count = min(sq, math.ceil((first.start - oldest) / first.duration))
-    older = [Segment(first.uri.replace(f"/sq/{sq}/", f"/sq/{sq - k}/", 1), first.duration,
+    uri = _LMT_RE.sub("", first.uri, count=1)
+    older = [Segment(uri.replace(f"/sq/{sq}/", f"/sq/{sq - k}/", 1), first.duration,
                      first.start - k * first.duration) for k in range(count, 0, -1)]
     return older + segments
 
@@ -120,8 +130,8 @@ def extend_back(segments: list[Segment], oldest: float) -> list[Segment]:
 def reach(segments: list[Segment], stream_start: float, now: float) -> float:
     """The oldest moment (wall clock) YouTube still serves for this stream, at most ~12 h back.
 
-    YouTube keeps up to 12 h, but never past the broadcaster's last reconnect: a 24/7 stream whose encoder
-    reconnected 14 minutes (or 92 minutes) ago keeps just that. What's served runs unbroken up to now, so the
+    YouTube keeps up to 12 h, but a stream can keep less (or nothing, with rewinding off). What's served runs
+    unbroken up to now, so the
     oldest served segment is found by bisecting the sequence numbers between the playlist's first segment
     (served) and ~12 h back, trying the usual 12 h / 4 h / 1 h marks first to narrow it down quickly.
     Falls back to what the playlist lists (a stream whose owner turned rewinding off, or URLs without
