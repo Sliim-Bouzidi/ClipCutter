@@ -4,5 +4,5 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://clip-cutte
 export const SITE_NAME = "Clip Cutter";
 export const SITE_TITLE = "Clip Cutter: cut clips from Kick, Twitch & YouTube";
 export const SITE_DESCRIPTION =
-  "Free clip cutter for Kick, Twitch & YouTube. Paste a VOD or live link, pick the seconds, " +
-  "get an exact 1080p60 MP4. No account, no watermark.";
+  "Free clip cutter for Kick, Twitch & YouTube. Clip any moment of a live stream, even hours back, " +
+  "or a past VOD. Exact 1080p60 MP4, no account, no watermark.";
