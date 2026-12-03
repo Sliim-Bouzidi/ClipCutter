@@ -79,9 +79,9 @@ export default function Home() {
           Paste a link, pick the seconds, get an exact 1080p60 MP4 with sound.
         </p>
         <p className="cc-rise mx-auto hidden max-w-2xl text-zinc-400 sm:block [animation-delay:120ms]">
-          Paste a Kick, Twitch or YouTube link (finished broadcasts or streams that are still live), set start and
-          end, and get an exact MP4 up to 1080p60 with AAC audio that opens in CapCut and other editors. Only the
-          seconds you need are downloaded.
+          Paste a Kick, Twitch or YouTube link and clip any moment, even hours back in a stream that&apos;s still
+          live. Set start and end, and get an exact MP4 up to 1080p60 with sound that opens in CapCut and other
+          editors. Only the seconds you need are downloaded.
         </p>
       </div>
       <div className="cc-rise [animation-delay:240ms]">
