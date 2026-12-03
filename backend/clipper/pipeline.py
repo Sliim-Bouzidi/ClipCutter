@@ -333,8 +333,12 @@ def _download_part(url: str, quality: str, section: Section, work: str, stem: st
         except OSError as exc:
             raise PipelineError("Couldn't download the live stream from YouTube. Try again in a moment.") from exc
         return out, start
-    if live and live.get("is_live") and live.get("site") in ("kick", "twitch"):
+    twitch = bool(live) and live.get("site") == "twitch"
+    if live and (twitch or (live.get("is_live") and live.get("site") == "kick")):
         # The replay of a stream that is still live: its playlist is open and ffmpeg can't seek in it.
+        # Every Twitch replay, finished ones too: they are fMP4 pieces now, and the server's ffmpeg (7.1) reads
+        # those from the very start without ever reaching the asked time, so the download never ended
+        # (2026-12-03). Taking just the pieces that cover the clip works whatever the ffmpeg.
         out = os.path.join(work, f"{stem}.ts")
         try:
             start = youtube_live.download_archive(url, quality, section.start, section.end, out,
