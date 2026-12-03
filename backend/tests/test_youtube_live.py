@@ -151,19 +151,41 @@ def test_extend_back_builds_older_segments_by_sequence_number():
     assert youtube_live.extend_back(plain, T0 - 60) is plain
 
 
-def test_extend_back_leaves_out_the_encoder_session_tag(monkeypatch):
+@pytest.mark.parametrize("tag", ["/govp/lmt%3D381",  # from a home connection
+                                 "/goap/lmt%3D381/govp/lmt%3D381"])  # from the server
+def test_extend_back_leaves_out_the_encoder_session_tag(monkeypatch, tag):
     # Real YouTube URLs carry lmt (the encoder session). Older segments from before a reconnect are served only
     # without it: with the listed lmt they answer 404, and a 24/7 stream looked rewindable for 11 min, not 12 h.
-    tagged = SQ_PLAYLIST.replace("/file.ts", "/govp/lmt%3D381/dur/5.000/file.ts")
+    # The path is name/value pairs, so the whole pair goes: with only its value gone, the server got 400s.
+    tagged = SQ_PLAYLIST.replace("/file.ts", f"{tag}/dur/5.000/file.ts")
     segs = parse_playlist(tagged, "https://x/")
     older = youtube_live.extend_back(segs, T0 - 12)
-    assert [s.uri for s in older[:3]] == [f"https://x/videoplayback/sq/{n}/govp/dur/5.000/file.ts"
+    assert [s.uri for s in older[:3]] == [f"https://x/videoplayback/sq/{n}/dur/5.000/file.ts"
                                           for n in (100097, 100098, 100099)]
     assert older[3:] == segs  # the listed ones keep their URLs
 
-    def fetch(uri, timeout=30):  # YouTube: any lmt but the old session's own is a 404
-        if "lmt%3D381" in uri and sq_of(uri) < 100100:
+    def fetch(uri, timeout=30):
+        pairs = uri.split("/videoplayback/")[1].split("/")[:-1]  # name/value pairs before the file name
+        if len(pairs) % 2:
+            raise urllib.error.HTTPError(uri, 400, "Bad Request", None, None)
+        if "lmt%3D381" in uri and sq_of(uri) < 100100:  # any lmt but the old session's own: 404
             raise urllib.error.HTTPError(uri, 404, "Not Found", None, None)
+        return b"x"
+
+    monkeypatch.setattr(youtube_live, "fetch", fetch)
+    now = T0 + 20
+    assert now - youtube_live.reach(segs, T0 - 100 * 3600, now) >= youtube_live.REACH_TRIES[0] - 5
+
+
+def test_reach_tries_again_after_a_passing_503(monkeypatch):
+    # YouTube sometimes answers a kept segment with 503: that is not "gone", or 12 h shrinks to minutes.
+    segs = parse_playlist(SQ_PLAYLIST, "https://x/")
+    seen = set()
+
+    def fetch(uri, timeout=30):
+        if uri not in seen:
+            seen.add(uri)
+            raise urllib.error.HTTPError(uri, 503, "Service Unavailable", None, None)
         return b"x"
 
     monkeypatch.setattr(youtube_live, "fetch", fetch)

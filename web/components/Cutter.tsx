@@ -64,6 +64,14 @@ function clipLength(s: number, e: number): number {
 }
 
 /** "1080p30" -> "1080p", "720p60" -> "720p60": the names YouTube shows. */
+// How long a live stream has been running: "4 min", "1 h 43 min", "72 days".
+function runningFor(seconds: number): string {
+  const min = Math.max(0, Math.floor(seconds / 60));
+  if (min < 60) return `${min} min`;
+  if (min < 48 * 60) return min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min / 60} h`;
+  return `${Math.floor(min / 1440)} days`;
+}
+
 function qualityName(q: string): string {
   return q.replace(/p(24|25|30)$/, "p");
 }
@@ -508,6 +516,11 @@ export default function Cutter() {
                   Live now {formatTime(Math.max(0, Math.floor(nowSec - source.live_since)))}
                 </span>
               ) : source.duration ? <span className="pill">Length {formatTime(source.duration)}</span> : null}
+              {source.youtube_live && source.stream_start && nowSec ? (
+                <span className="pill" title={`Started ${new Date(source.stream_start * 1000).toLocaleString()}`}>
+                  Live for {runningFor(nowSec - source.stream_start)}
+                </span>
+              ) : null}
               {zero > 0 && source.duration && (
                 <span className="pill" title="This stream started long ago; YouTube keeps only its recent part. Times here count from the oldest moment it keeps.">
                   0:00 = {source.duration - zero >= 7200 ? `${Math.round((source.duration - zero) / 3600)} h`
