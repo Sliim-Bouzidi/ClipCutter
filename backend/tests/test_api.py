@@ -189,3 +189,9 @@ def test_last_n_seconds_clip_needs_no_times(client):
     assert state["clips"][0]["last"] == 30 and state["clips"][0]["start"] is None
     body["clips"] = [{"name": "x"}]  # neither times nor "last"
     assert client.post("/api/jobs", json=body, headers={"x-forwarded-for": "2.2.2.3"}).status_code == 400
+
+
+def test_health_answers_head_for_uptime_monitors(client):
+    # UptimeRobot's free plan checks with HEAD: a 405 there reads as "site down".
+    assert client.head("/api/health").status_code == 200
+    assert client.get("/api/health").json() == {"ok": True}
