@@ -9,6 +9,8 @@ node_modules/
 .next/
 web/out/
 *.mp4
+# ...except the Features page's recordings of the site.
+!web/public/demo/*.mp4
 *.mkv
 
 # Not part of this project (reel editor work)
