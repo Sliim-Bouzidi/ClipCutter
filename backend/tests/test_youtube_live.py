@@ -151,6 +151,26 @@ def test_extend_back_builds_older_segments_by_sequence_number():
     assert youtube_live.extend_back(plain, T0 - 60) is plain
 
 
+def test_extend_back_leaves_out_the_encoder_session_tag(monkeypatch):
+    # Real YouTube URLs carry lmt (the encoder session). Older segments from before a reconnect are served only
+    # without it: with the listed lmt they answer 404, and a 24/7 stream looked rewindable for 11 min, not 12 h.
+    tagged = SQ_PLAYLIST.replace("/file.ts", "/govp/lmt%3D381/dur/5.000/file.ts")
+    segs = parse_playlist(tagged, "https://x/")
+    older = youtube_live.extend_back(segs, T0 - 12)
+    assert [s.uri for s in older[:3]] == [f"https://x/videoplayback/sq/{n}/govp/dur/5.000/file.ts"
+                                          for n in (100097, 100098, 100099)]
+    assert older[3:] == segs  # the listed ones keep their URLs
+
+    def fetch(uri, timeout=30):  # YouTube: any lmt but the old session's own is a 404
+        if "lmt%3D381" in uri and sq_of(uri) < 100100:
+            raise urllib.error.HTTPError(uri, 404, "Not Found", None, None)
+        return b"x"
+
+    monkeypatch.setattr(youtube_live, "fetch", fetch)
+    now = T0 + 20
+    assert now - youtube_live.reach(segs, T0 - 100 * 3600, now) >= youtube_live.REACH_TRIES[0] - 5
+
+
 def test_download_older_than_the_playlist_fetches_by_sequence_number(tmp_path, monkeypatch):
     segs = parse_playlist(SQ_PLAYLIST, "https://x/")
     monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index.m3u8"])
@@ -197,14 +217,14 @@ def test_reach_finds_how_far_back_youtube_still_serves(monkeypatch):
     # Kept 4 h 1 min: the 12 h try fails, the 4 h one works, and the minute beyond it is found too.
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 4 * 3600 - 60))
     assert abs(now - youtube_live.reach(segs, long_ago, now) - (4 * 3600 + 60)) <= 5
-    # Kept 92 min (encoder reconnect): between the 4 h and 1 h marks, found exactly, not rounded down to 1 h.
+    # Kept 92 min: between the 4 h and 1 h marks, found exactly, not rounded down to 1 h.
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 92 * 60))
     assert abs(now - youtube_live.reach(segs, long_ago, now) - 92 * 60) <= 5
     # The playlist itself lists over an hour (as from a home connection), but more is kept: found too.
     later = T0 + 65 * 60
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(T0 - 30 * 60))
     assert abs(later - youtube_live.reach(segs, long_ago, later) - 95 * 60) <= 5
-    # The encoder reconnected 14 min ago (YouTube can't rewind past that): found by bisecting, not 30 s.
+    # Kept 14 min: found by bisecting, not 30 s.
     monkeypatch.setattr(youtube_live, "fetch", kept_back_to(now - 14 * 60))
     assert abs(now - youtube_live.reach(segs, long_ago, now) - 14 * 60) <= 5
     # Rewinding off (nothing older served): what the playlist lists.
