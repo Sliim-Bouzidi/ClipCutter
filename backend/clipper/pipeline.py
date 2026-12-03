@@ -172,12 +172,25 @@ def run(cmd: list[str], timeout: float, on_seconds: Callable[[float], None] | No
     command whose media time stops advancing for ``stall_after`` seconds is stopped too (a live replay
     asked for seconds it hasn't published waits for them otherwise). Returns the output's tail.
     """
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    # Its own process group: yt-dlp starts ffmpeg, and killing yt-dlp alone left that ffmpeg running and
+    # holding the output pipe open, so the read below never ended and the timeout stopped nothing.
+    group = os.name == "posix"
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                            start_new_session=group)
     killed = threading.Event()
+
+    def _kill_all() -> None:
+        if group:
+            try:
+                os.killpg(proc.pid, 9)  # the command and everything it started
+                return
+            except OSError:
+                pass
+        proc.kill()
 
     def _kill() -> None:
         killed.set()
-        proc.kill()
+        _kill_all()
 
     timer = threading.Timer(timeout, _kill)
     timer.start()
@@ -227,7 +240,7 @@ def run(cmd: list[str], timeout: float, on_seconds: Callable[[float], None] | No
     finally:
         timer.cancel()
         if proc.poll() is None:  # interrupted (e.g. job timeout): never leave orphans
-            proc.kill()
+            _kill_all()
             proc.wait()
     output = "\n".join(tail)
     if stalled.is_set():

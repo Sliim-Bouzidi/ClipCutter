@@ -127,6 +127,18 @@ def test_run_timeout_kills_process():
     assert time.monotonic() - t < 10
 
 
+@pytest.mark.skipif(not shutil.which("sh") or not hasattr(__import__("os"), "killpg"),
+                    reason="process groups are POSIX only")
+def test_run_timeout_kills_what_the_command_started():
+    # yt-dlp starts ffmpeg: killing yt-dlp alone left ffmpeg holding the output open, and the timeout never
+    # returned (a Twitch archive still being written ran for 10 minutes past its 180 s on the server).
+    cmd = ["sh", "-c", "sleep 30 & sleep 30"]
+    t = time.monotonic()
+    with pytest.raises(pipeline.PipelineError, match="Timed out"):
+        pipeline.run(cmd, 1)
+    assert time.monotonic() - t < 10
+
+
 @pytest.mark.skipif(not HAVE_FFMPEG, reason="ffmpeg not installed")
 def test_proxy_keeps_timeline(source_video, tmp_path):
     out = str(tmp_path / "proxy.mp4")
