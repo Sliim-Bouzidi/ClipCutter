@@ -93,8 +93,11 @@ export type Source = {
   probed_at?: number;
   /** YouTube, still live: clipped from its rolling ~1-hour window. */
   youtube_live?: boolean;
-  /** Earliest clip-able time at lookup, in the stream's clock (moves forward with the window). */
+  /** Earliest clip-able time at lookup, in the stream's clock. */
   live_window_start?: number | null;
+  /** How far behind the live edge YouTube keeps (seconds): the earliest time moves forward only once the live
+   *  edge is more than this past live_window_start (a stream younger than 12 h keeps its start). */
+  live_window_keep?: number | null;
   /** YouTube, still live: when the stream started (epoch seconds), the origin of its clip clock. */
   stream_start?: number | null;
   /** Still live, replay length unknown (Kick): when the stream went live, epoch seconds (display only). */

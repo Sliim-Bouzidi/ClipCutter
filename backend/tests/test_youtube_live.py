@@ -292,3 +292,51 @@ def test_download_post_live_fetches_only_the_pieces_it_needs(tmp_path, monkeypat
 def test_download_post_live_steps_aside_once_youtube_built_the_replay(tmp_path, monkeypatch):
     monkeypatch.setattr(youtube_live, "post_live_formats", lambda url, q: None)
     assert youtube_live.download_post_live("u", "1080p", 5.0, 9.0, str(tmp_path / "p.mkv"), deadline=1e18) is None
+
+
+def _live_info(stream_start: float) -> dict:
+    return {"formats": [{"protocol": "m3u8_native", "url": "https://x/index.m3u8", "height": 144}],
+            "release_timestamp": stream_start}
+
+
+@pytest.mark.parametrize("first_sq", [100, 1000])
+def test_describe_a_stream_kept_from_its_start_does_not_slide(monkeypatch, first_sq):
+    # Live 8 min (or 83 min) and every piece back to its start served: 0:00 stays reachable until the
+    # stream outgrows the 12 h YouTube keeps.
+    playlist = re.sub(r"seg/(\d+)\.ts", lambda m: f"videoplayback/sq/{first_sq - 100 + int(m.group(1))}/file.ts",
+                      PLAYLIST)
+    segs = parse_playlist(playlist, "https://x/")
+    monkeypatch.setattr(youtube_live, "window", lambda url: segs)
+    monkeypatch.setattr(youtube_live, "fetch", lambda uri, timeout=30: b"x")
+    monkeypatch.setattr(youtube_live.time, "time", lambda: T0 + 20)
+    live = youtube_live.describe(_live_info(T0 - first_sq * 5))
+    assert live["from_start"] and live["window_start"] == 0
+    assert live["keep"] == youtube_live.REACH_TRIES[0]
+
+
+def test_describe_a_stream_kept_only_in_part_slides(monkeypatch):
+    # Live 83 min, but only its last 10 min served: what is kept now is all that is kept.
+    playlist = re.sub(r"seg/(\d+)\.ts", lambda m: f"videoplayback/sq/{900 + int(m.group(1))}/file.ts", PLAYLIST)
+    segs = parse_playlist(playlist, "https://x/")
+    monkeypatch.setattr(youtube_live, "window", lambda url: segs)
+
+    def fetch(uri, timeout=30):
+        if sq_of(uri) < 1000 - 120:  # 120 pieces = 10 min before the first listed one
+            raise urllib.error.HTTPError(uri, 404, "Not Found", None, None)
+        return b"x"
+
+    monkeypatch.setattr(youtube_live, "fetch", fetch)
+    monkeypatch.setattr(youtube_live.time, "time", lambda: T0 + 20)
+    live = youtube_live.describe(_live_info(T0 - 5000))
+    assert not live["from_start"]
+    assert abs(live["keep"] - (600 + 20)) <= 5
+
+
+def test_describe_a_24_7_stream_slides(monkeypatch):
+    segs = parse_playlist(SQ_PLAYLIST, "https://x/")
+    monkeypatch.setattr(youtube_live, "window", lambda url: segs)
+    monkeypatch.setattr(youtube_live, "fetch", lambda uri, timeout=30: b"x")
+    monkeypatch.setattr(youtube_live.time, "time", lambda: T0 + 20)
+    live = youtube_live.describe(_live_info(T0 - 100 * 3600))
+    assert not live["from_start"]
+    assert abs(live["keep"] - youtube_live.REACH_TRIES[0]) <= 5

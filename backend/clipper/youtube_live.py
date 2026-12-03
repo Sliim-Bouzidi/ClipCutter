@@ -205,11 +205,21 @@ def describe(info: dict) -> dict:
         raise LiveWindowError("The live playlist is empty.")
     stream_start = float(info.get("release_timestamp") or info.get("timestamp") or segments[0].start)
     now = time.time()
+    oldest = reach(segments, stream_start, now)
+    # Kept back to the stream's start (younger than 12 h): nothing is dropped yet, so the window doesn't slide
+    # until the stream outgrows the 12 h. Otherwise what is kept now is all that is kept, and it slides.
+    first = extend_back(segments, max(stream_start, now - REACH_TRIES[0]))[0]  # the oldest one reach() tries
+    sq = _SQ_RE.search(first.uri)
+    from_start = (stream_start > now - REACH_TRIES[0] and oldest <= first.start
+                  and (first.start <= stream_start + 1 or (sq is not None and sq.group(1) == "0")))
     return {
         "stream_start": stream_start,
         "position": max(0.0, now - stream_start),  # where the live stream is now, in its own clock
         # Earliest clip-able time now: what YouTube still serves, not just what the playlist lists.
-        "window_start": max(0.0, reach(segments, stream_start, now) - stream_start),
+        "window_start": max(0.0, oldest - stream_start),
+        "from_start": from_start,
+        # How much of the stream YouTube keeps behind the live edge: the oldest moment is the live edge minus this.
+        "keep": float(REACH_TRIES[0]) if from_start else now - oldest,
     }
 
 

@@ -204,7 +204,10 @@ class SourceInfo:
     # YouTube, still live: clipped from the HLS window (youtube_live.py), in the stream's own clock.
     youtube_live: bool = False
     stream_start: float | None = None  # epoch seconds
-    live_window_start: float | None = None  # earliest clip-able time at lookup (moves forward)
+    live_window_start: float | None = None  # earliest clip-able time at lookup
+    # How far behind the live edge YouTube keeps (seconds): the earliest clip-able time is never before
+    # live_window_start, and moves forward once the live edge is more than this past it.
+    live_window_keep: float | None = None
     # Still live, when the replay's length isn't known (Kick): when the stream went live (epoch seconds), so the
     # page can show how long it has been live. Display only: the clip clock is the replay's.
     live_since: float | None = None
@@ -435,6 +438,7 @@ def probe(raw_url: str) -> SourceInfo:
             src.stream_start = live["stream_start"]
             src.duration = round(live["position"], 1)
             src.live_window_start = round(live["window_start"], 1)
+            src.live_window_keep = round(live["keep"], 1)
             # How far back YouTube lets *this* server go: about an hour from a home connection, but as
             # little as ~30 s from a datacenter. Say what it really is.
             back = max(0.0, live["position"] - live["window_start"])
@@ -442,7 +446,9 @@ def probe(raw_url: str) -> SourceInfo:
                     else f"{int(back)} seconds")
             # No clock in the text: a 24/7 stream's own clock reads thousands of hours. The page shows times
             # of day for live streams instead.
-            src.notice = (f"This stream is still live. YouTube only lets us go back about {span} in it"
+            src.notice = ("This stream is still live. Everything from its start up to now can be clipped "
+                          "(YouTube keeps the last 12 hours of a live stream)." if live["from_start"]
+                          else f"This stream is still live. YouTube only lets us go back about {span} in it"
                           + (" (use Clip last to grab what just happened)" if back < 120 else "")
                           + ". Anything older can be clipped once the stream ends.")
         except Exception:  # noqa: BLE001 - no usable window: say so instead of failing the lookup
