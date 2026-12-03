@@ -20,3 +20,6 @@ reel_assets/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+
+# Local dev setup (see the file)
+docker-compose.override.yml
