@@ -91,7 +91,8 @@ class PreviewIn(BaseModel):
 
 # ---------- routes ----------
 
-@app.get("/api/health")
+# HEAD too: free uptime monitors (UptimeRobot) check with HEAD, and a GET-only route answers it 405.
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 def health() -> dict:
     store.get_redis().ping()
     return {"ok": True}
