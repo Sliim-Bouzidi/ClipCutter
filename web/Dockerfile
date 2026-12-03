@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:24-alpine AS deps
+FROM node:25-alpine AS deps
 WORKDIR /app
 # pnpm comes from corepack, at the version package.json's "packageManager" names.
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -13,7 +13,7 @@ COPY . .
 # A new id per build: open pages notice a deploy and offer to reload (components/UpdateBanner.tsx).
 RUN NEXT_PUBLIC_BUILD_ID="$(date +%s)" pnpm run build
 
-FROM node:24-alpine AS run
+FROM node:25-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 RUN addgroup -S app && adduser -S app -G app
