@@ -521,7 +521,8 @@ export default function Cutter() {
                   Live now {formatTime(Math.max(0, Math.floor(nowSec - source.live_since)))}
                 </span>
               ) : source.duration ? <span className="pill">Length {formatTime(source.duration)}</span> : null}
-              {source.youtube_live && source.stream_start && nowSec ? (
+              {/* Only when 0:00 isn't the stream's start (a 24/7 stream): otherwise Live now already says it. */}
+              {source.youtube_live && source.stream_start && nowSec && zero > 60 ? (
                 <span className="pill" title={`Started ${new Date(source.stream_start * 1000).toLocaleString()}`}>
                   Live for {runningFor(nowSec - source.stream_start)}
                 </span>
