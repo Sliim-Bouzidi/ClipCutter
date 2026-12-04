@@ -243,6 +243,36 @@ body {
 /* Features page. Reveal (components/Reveal.tsx): blocks below the screen wait hidden, then glide in. */
 .cc-reveal { transition: opacity 0.9s var(--cc-out), transform 1s var(--cc-out), filter 0.9s var(--cc-out); }
 .cc-reveal[data-reveal="wait"] { opacity: 0; transform: translateY(36px) scale(0.985); filter: blur(6px); }
+/* The page reaches past its column (the lines in the margins, the glow): clip the window sideways, never scroll. */
+html:has(.cc-features) { overflow-x: clip; }
+
+/* "How Clip Cutter reads a link" (components/LinkRouter.tsx).
+   cc-ink: as a platform lights up, a band in the light's colours (green, the platform's colour, white: --cc-ink)
+   sweeps once across its text from the top left, then the text is plain again. */
+@property --cc-sweep { syntax: "<number>"; inherits: false; initial-value: 1; }
+@keyframes cc-ink-in { from { --cc-sweep: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .cc-ink {
+    --cc-front: calc(-28% + 172% * var(--cc-sweep));
+    background-image: radial-gradient(circle at 0 0, currentColor calc(var(--cc-front) - 28%),
+      #1fe65a calc(var(--cc-front) - 20%), var(--cc-ink, #6cf295) calc(var(--cc-front) - 12%),
+      #fff calc(var(--cc-front) - 4%), currentColor calc(var(--cc-front) + 4%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: cc-ink-in 0.8s cubic-bezier(0.6, 0.6, 0, 1) -40ms both;
+  }
+}
+/* The checks as they come in, one after another (animation-delay): each value comes into focus, its dot ticks in
+   and its row brightens for a moment. */
+@keyframes cc-focus-in { from { opacity: 0; transform: scale(0.98); filter: blur(4px); } }
+@keyframes cc-tick { from { scale: 0.3; } }
+@keyframes cc-row-read { from { background-color: rgba(255, 255, 255, 0.07); } }
+@media (prefers-reduced-motion: no-preference) {
+  .cc-focus-in { animation: cc-focus-in 0.28s cubic-bezier(0.165, 0.84, 0.44, 1) backwards; }
+  .cc-tick { animation: cc-tick 0.36s cubic-bezier(0.35, 1.55, 0.65, 1) backwards; }
+  .cc-row-read { animation: cc-row-read 0.64s cubic-bezier(0.165, 0.84, 0.44, 1) backwards; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .cc-brand-glow, .cc-rise, .cc-pop, .cc-shimmer { animation: none; }

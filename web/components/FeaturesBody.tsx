@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import DemoVideo from "@/components/DemoVideo";
+import GutterFibres from "@/components/GutterFibres";
+import LinkRouter from "@/components/LinkRouter";
 import Reveal from "@/components/Reveal";
 import { ArrowRightIcon } from "@/components/solar/linear";
 
@@ -47,24 +49,26 @@ const FEATURES: {
 
 const take = (i: number) => String(i + 1).padStart(2, "0");
 
+/** With moving lines in the side margins, between the first two sections and between the last two (wide screens),
+ *  and "How Clip Cutter reads a link", the animated Kick / Twitch / YouTube picture, before the takes. */
 export default function FeaturesBody() {
   return (
     // Wider than the site's reading column: up to 72rem, never wider than the window less its margins.
-    // overflow-x-clip: nothing here may make the page scroll sideways on a phone.
-    <div className="relative left-1/2 w-[min(72rem,calc(100vw-2rem))] -translate-x-1/2 space-y-24 overflow-x-clip pt-6 pb-10
+    // cc-features: globals.css clips the window sideways on this page, so the lines in the margins (wider than this
+    // column) never make it scroll sideways.
+    <div className="cc-features relative left-1/2 w-[min(72rem,calc(100vw-2rem))] -translate-x-1/2 space-y-24 pt-6 pb-10
       sm:space-y-32">
       <header className="relative text-center">
         <div aria-hidden
-          className="absolute -top-40 left-1/2 -z-10 h-[34rem] w-[52rem] max-w-[120vw] -translate-x-1/2 rounded-full
+          className="absolute -top-40 left-1/2 -z-10 h-[34rem] w-[52rem] max-w-[100vw] -translate-x-1/2 rounded-full
             bg-[radial-gradient(closest-side,rgba(31,230,90,0.16),transparent)] blur-3xl" />
         <div className="cc-rise space-y-6">
           <h1 className="text-[2.6rem] leading-[1.05] font-bold tracking-tight sm:text-6xl">
-            Everything the clip button<br className="hidden sm:block" />{" "}
-            <span className="bg-gradient-to-r from-brand via-brand-light to-white bg-clip-text text-transparent">can&apos;t do.</span>
+            What <span className="bg-gradient-to-r from-brand via-brand-light to-white bg-clip-text text-transparent">Clip Cutter</span> can do
           </h1>
           <p className="mx-auto max-w-xl text-zinc-400 sm:text-lg">
-            Four short recordings of the real site. Loading a link and cutting are sped up; everything else plays
-            as it happened.
+            Clip hours back in a live stream, preview the exact frame, pick the part on the video and share it with a
+            link. Each video below is a real recording of the site.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <Link href="/"
@@ -82,13 +86,22 @@ export default function FeaturesBody() {
         </div>
       </header>
 
+      <Reveal><LinkRouter /></Reveal>
+
       {FEATURES.map((f, i) => (
         <section key={f.id} id={f.id} aria-labelledby={`${f.id}-title`}
-          className="grid scroll-mt-24 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-          <Reveal className={`lg:col-span-4 ${i % 2 ? "lg:order-last" : ""}`}>
+          className="relative grid scroll-mt-24 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+          {/* From the middle of the first section to the middle of the second. */}
+          {/* The light runs right to left here, and left to right in the mirrored lines further down. */}
+          {i === 1 && <GutterFibres towards="left" className="-top-[22rem] bottom-1/3" />}
+          {/* And from the middle of the third to the middle of the fourth, the other way round. */}
+          {i === 3 && <GutterFibres mirror className="-top-[22rem] bottom-1/3" />}
+          {/* Each take's text keeps clear of the column's outer edge, where the lines in the margins meet it: in from
+              the left when the text is on the left, in from the right when it is on the right. */}
+          <Reveal className={`lg:col-span-4 ${i % 2 ? "lg:order-last lg:pr-10" : "lg:pl-10"}`}>
             <div className="space-y-4">
               {/* The big outlined number: in the flow above the "Take" line and inside the column, so it never
-                  overlaps the line and the page's sideways clip never cuts its edge. */}
+                  overlaps the line. */}
               <span aria-hidden
                 className="block text-[6.5rem] leading-[0.85] font-black text-transparent select-none
                   [-webkit-text-stroke:1px_rgba(31,230,90,0.3)] sm:text-[8rem]">
