@@ -150,7 +150,7 @@ All settings live in `.env` (template: [`.env.example`](.env.example)). The most
 | `FILE_TTL_SECONDS` | 3600 | Files and download links expire after this. |
 | `MAX_HEIGHT` / `MAX_FPS` | 1080 / 60 | Quality cap. |
 | `CUT_WORKERS` / `FAST_WORKERS` | 2 / 2 | Worker replicas. Each cut worker uses up to `WORKER_CPUS` cores. |
-| `PAD_SECONDS`, `X264_CRF`, `X264_PRESET` | 8, 18, veryfast | Cut technique. |
+| `PAD_SECONDS`, `X264_CRF`, `X264_PRESET` | 8, 16, faster | Cut technique. |
 | `YTDLP_PROXY` | (empty) | Proxy for yt-dlp, e.g. a residential proxy (see below). |
 | `YTDLP_COOKIES_FILE` | (empty) | e.g. `/secrets/cookies.txt` (put the file in `./secrets/`). |
 | `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` | (empty) | Enables the Cloudflare Turnstile captcha on "Cut" when both are set. |
@@ -376,12 +376,12 @@ flowchart LR
         direction LR
         P1["8 s padding"] --- K["your clip<br/>start → end"] --- P2["8 s padding"]
     end
-    D --> E["ffmpeg -ss offset -t length<br/>libx264 CRF 18 · AAC 192k · faststart"] --> O(["exact MP4"])
+    D --> E["ffmpeg -ss offset -t length<br/>libx264 CRF 16 · AAC 192k · faststart"] --> O(["exact MP4"])
     style K fill:#0d1f14,stroke:#1fe65a,color:#e7e9ee
 ```
 
 1. `yt-dlp -f <fmt> --download-sections "*{start-8}-{end+8}"` downloads only that padded window.
-2. `ffmpeg -ss <offset> -i part -t <len> -c:v libx264 -crf 18 -preset veryfast -pix_fmt yuv420p -c:a aac -b:a 192k -ar 48000 -movflags +faststart`
+2. `ffmpeg -ss <offset> -i part -t <len> -c:v libx264 -crf 16 -preset faster -pix_fmt yuv420p -c:a aac -b:a 192k -ar 48000 -movflags +faststart`
    re-encodes exactly the requested range.
 3. Clips chained with **Combine with next** are re-encoded together through the ffmpeg `concat` filter
    (silent audio is inserted for parts without audio).
