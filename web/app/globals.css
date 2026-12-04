@@ -49,12 +49,13 @@ body {
 }
 
 /* ---------- Acrylic: the home page's cards (inside .cc-acrylic; the link field stays plain black) ----------
-   A matte dark backdrop: what is behind is blurred and tinted dark, with an even, fine, seamless grey grain on top
-   (an SVG noise tile, nothing downloaded). Flat: no shine, no drop shadows. Inputs inside stay the plain .input.
+   A matte dark backdrop: a dark tint with an even, fine, seamless grey grain on top
+   (an SVG noise tile, nothing downloaded). Flat: no shine, no drop shadows, no backdrop blur (behind is black, and
+   Chromium re-draws blurred layers lighter for a moment when a tab preview shows over the page).
+   Inputs inside stay the plain .input.
    html.cc-acrylic-off turns it all off.
    In the components layer so utilities on a card (the chosen clip's green border, focus rings) still win. */
 :root {
-  --acr-blur: 28px;
   --acr-tint: rgb(22 22 24 / 0.55);
   --acr-noise: 0.12;
   --acr-noise-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -65,7 +66,6 @@ body {
     isolation: isolate;
     border-color: rgb(255 255 255 / 0.08);
     background-color: var(--acr-tint);
-    backdrop-filter: blur(var(--acr-blur)) saturate(1.4);
   }
   html:not(.cc-acrylic-off) .cc-acrylic .card::before {
     content: "";
@@ -78,12 +78,9 @@ body {
     background-size: 180px;
     opacity: var(--acr-noise);
   }
-  /* A player covering the screen (phones without the Fullscreen API) is position: fixed: a blurred or isolated card
-     would hold it inside the card, so the card drops both while it covers. */
-  html:not(.cc-acrylic-off) .cc-acrylic .card:has([data-covering]) {
-    isolation: auto;
-    backdrop-filter: none;
-  }
+  /* A player covering the screen (phones without the Fullscreen API) is position: fixed: an isolated card would
+     hold it inside the card, so the card drops isolation while it covers. */
+  html:not(.cc-acrylic-off) .cc-acrylic .card:has([data-covering]) { isolation: auto; }
 }
 
 /* ---------- Motion (all off under prefers-reduced-motion) ---------- */
