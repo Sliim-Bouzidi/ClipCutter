@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LogoMark } from "@/components/Logo";
 import { GREEN, hex, wires as drawWires } from "@/components/linkWires";
+import SharpFrame from "@/components/SharpFrame";
 
 /**
  * "How Clip Cutter reads a link": a few example links on the left, and on the right a small picture of what happens
@@ -177,8 +178,9 @@ export default function LinkRouter() {
   return (
     // The words on top (the explanation, and the examples beside it on wide screens), and the picture below them
     // across the whole width, so its boxes have room between them.
-    <section aria-labelledby="link-router-title"
-      className="relative space-y-14 rounded-3xl border border-white/10 bg-white/[0.015] p-6 sm:p-10 lg:p-14">
+    // In a sharp frame (cut corners, a stepped edge, a light running round it), behind everything in it.
+    <section aria-labelledby="link-router-title" className="relative space-y-14 p-6 sm:p-10 lg:p-14">
+      <SharpFrame tint className="inset-0 -z-10" />
       <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-16">
         <div className="space-y-6">
           <p className="font-mono text-[11px] tracking-[0.2em] text-brand uppercase">Kick · Twitch · YouTube</p>
