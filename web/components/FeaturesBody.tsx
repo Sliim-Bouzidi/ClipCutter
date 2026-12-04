@@ -59,8 +59,9 @@ export default function FeaturesBody() {
     <div className="cc-features relative left-1/2 w-[min(72rem,calc(100vw-2rem))] -translate-x-1/2 space-y-24 pt-6 pb-10
       sm:space-y-32">
       <header className="relative text-center">
+        {/* The glow reaches up over the site's header (this column is drawn above it): clicks go through it. */}
         <div aria-hidden
-          className="absolute -top-40 left-1/2 -z-10 h-[34rem] w-[52rem] max-w-[100vw] -translate-x-1/2 rounded-full
+          className="pointer-events-none absolute -top-40 left-1/2 -z-10 h-[34rem] w-[52rem] max-w-[100vw] -translate-x-1/2 rounded-full
             bg-[radial-gradient(closest-side,rgba(31,230,90,0.16),transparent)] blur-3xl" />
         <div className="cc-rise space-y-6">
           <h1 className="text-[2.6rem] leading-[1.05] font-bold tracking-tight sm:text-6xl">
