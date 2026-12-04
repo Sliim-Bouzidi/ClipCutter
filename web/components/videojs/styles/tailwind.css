@@ -30,7 +30,7 @@
   --container-media-md: 28rem;
   --container-media-lg: 32rem;
   --container-media-xl: 36rem;
-  --container-media-2xl: 42rem;
+  --container-media-2xl: 32rem; /* Clip Cutter: the one-row controls (bar between the buttons) from 512px, not 672px, so clip cards get them too */
   --container-media-dialog: var(--media-dialog-max-width);
   --text-media-xs: .7em;
   --text-media-sm: calc(var(--media-spacing) * 2.75);
