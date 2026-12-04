@@ -50,8 +50,12 @@ class Settings:
 
     # Cut technique
     pad_seconds: float = field(default_factory=lambda: _float("PAD_SECONDS", 8.0))
-    x264_crf: int = field(default_factory=lambda: _int("X264_CRF", 18))
-    x264_preset: str = field(default_factory=lambda: _str("X264_PRESET", "veryfast"))
+    # Every clip is re-encoded (frame-exact cuts), so this is how much of the source's detail survives.
+    # CRF 18 + veryfast lost ~3 VMAF points on a 1080p60 YouTube clip (93.8 -> 90.8: visibly soft, "looks
+    # 720p"); CRF 16 + faster keeps it at ~93.3 for ~1x the clip's length of encoding on 2 CPUs (veryfast:
+    # ~0.6x) and ~1.5x the file size.
+    x264_crf: int = field(default_factory=lambda: _int("X264_CRF", 16))
+    x264_preset: str = field(default_factory=lambda: _str("X264_PRESET", "faster"))
 
     # yt-dlp network options (datacenter IPs often get blocked)
     ytdlp_proxy: str = field(default_factory=lambda: _str("YTDLP_PROXY", ""))

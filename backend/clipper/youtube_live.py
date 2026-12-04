@@ -407,7 +407,7 @@ def post_live_formats(page_url: str, quality: str) -> tuple[list[dict], float | 
     """
     from . import ytdlp  # local import: ytdlp imports this module
 
-    cmd = ytdlp.base_args() + ytdlp.format_args(quality) + ["-J", "--", page_url]
+    cmd = ytdlp.base_args() + ytdlp.format_args(quality, h264=True) + ["-J", "--", page_url]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=settings.probe_timeout_seconds, check=False)

@@ -298,15 +298,21 @@ def published_length(url: str, quality: str) -> float | None:
     return total or None
 
 
-def format_args(quality: str) -> list[str]:
+def format_args(quality: str, h264: bool = False) -> list[str]:
     h, fps = parse_quality(quality)
     # The quality is a class name ("1080p"), not a pixel height: YouTube names its formats (format_note), so
     # take that class exactly (a 2:1 video's 1080p is 960 px tall). Elsewhere fall back to the height. Then
-    # prefer the requested fps and H.264 (cheap to decode). yt-dlp's "res" is the short side, so -S res
-    # also lands portrait videos on the right size.
+    # prefer the requested fps. yt-dlp's "res" is the short side, so -S res also lands portrait videos on the
+    # right size.
+    # Codec: yt-dlp's own order (AV1 > VP9 > H.264), the sharpest of YouTube's files at the same size: every
+    # clip is re-encoded anyway, so the source codec only matters for how much detail it brings. Measured on a
+    # 1080p60 YouTube video against its 4K version (VMAF): AV1 94.7, VP9 94.1, H.264 93.8. But SDR only: HDR
+    # files come first otherwise, and they'd come out washed out (the output is 8-bit SDR, nothing tone-maps).
+    # h264: for paths that join raw pieces of the file (a just-ended YouTube stream), only proven with H.264.
     note = f"[format_note^={h}p]"
     selector = f"bv*{note}+ba/b{note}/bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"
-    return ["-f", selector, "-S", f"res:{h},fps:{fps},vcodec:h264,acodec:aac"]
+    codec = ",vcodec:h264" if h264 else ""
+    return ["-f", selector, "-S", f"res:{h},fps:{fps},hdr:sdr{codec},acodec:aac"]
 
 
 # The card's thumbnail: up to ~600 CSS px wide on phones, 256 on desktop; 1280x720 stays sharp on 2x screens.

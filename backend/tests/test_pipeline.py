@@ -68,7 +68,7 @@ def test_single_cut_args_match_proven_recipe():
     args = pipeline.single_cut_args("part.mp4", 8, 30, "out.mp4")
     joined = " ".join(args)
     assert "-ss 8.000 -i part.mp4 -t 30.000" in joined
-    for flag in ["-c:v libx264", "-crf 18", "-preset veryfast", "-pix_fmt yuv420p", "-c:a aac",
+    for flag in ["-c:v libx264", "-crf 16", "-preset faster", "-pix_fmt yuv420p", "-c:a aac",
                  "-b:a 192k", "-ar 48000", "-movflags +faststart"]:
         assert flag in joined
 
@@ -235,6 +235,12 @@ def test_format_args_pick_the_named_class_first():
     sel = ytdlp.format_args("1080p30")[1]
     assert sel.startswith("bv*[format_note^=1080p]+ba/")
     assert "[height<=1080]" in sel
+
+
+def test_format_args_prefer_sharpest_sdr_codec():
+    sort = ytdlp.format_args("1080p60")[3]
+    assert sort.startswith("res:1080,fps:60,hdr:sdr") and "vcodec" not in sort  # yt-dlp's AV1 > VP9 > H.264
+    assert "vcodec:h264" in ytdlp.format_args("1080p60", h264=True)[3]
 
 def _cookie(name, value):
     return f".youtube.com\tTRUE\t/\tTRUE\t0\t{name}\t{value}\n"
