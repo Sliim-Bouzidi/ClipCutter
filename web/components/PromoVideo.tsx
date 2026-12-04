@@ -86,8 +86,7 @@ export default function PromoVideo() {
             <ClipPlayer hls={HLS} poster={POSTER} title="Clip Cutter promo" autoPlay
               onVideoElement={(element) => { video.current = element; }} />
             <button type="button" onClick={close} aria-label="Close the promo" autoFocus
-              className="absolute top-3 right-3 grid size-9 place-items-center rounded-full bg-black/70 text-zinc-200
-                transition hover:bg-white hover:text-black">
+              className="absolute top-3 right-3 p-1.5 text-white/70 transition-colors hover:text-white">
               <CloseIcon className="size-4" />
             </button>
           </div>
