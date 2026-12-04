@@ -6,8 +6,11 @@ import { ClipPlayer } from "@/components/ClipPlayer";
 import { CloseIcon } from "@/components/solar/linear";
 
 // The header's Promo link opens the film only on demand, keeping the landing page fast.
-const SRC = "/promo/clip-cutter-promo.mp4";
-const POSTER = "/promo/clip-cutter-promo.jpg";
+// Served from Cloudflare R2 (bucket clip-cutter-media) as HLS in 1080p, 720p and 480p: the player picks the quality
+// from the viewer's speed (Auto) or the one chosen in its settings. A new cut gets a new folder name, never the same.
+const MEDIA = "https://media.clip-cutter.app";
+const HLS = `${MEDIA}/promo-v1-hls/master.m3u8`;
+const POSTER = `${MEDIA}/clip-cutter-promo-v1b.jpg`;
 
 function lockScroll() {
   const root = document.documentElement;
@@ -76,13 +79,15 @@ export default function PromoVideo() {
       {open && createPortal(
         <div role="dialog" aria-modal="true" aria-label="Clip Cutter promo"
           className="fixed inset-0 z-[80] grid place-items-center p-4 sm:p-8">
-          <div ref={backdrop} onClick={close} className="absolute inset-0 bg-black/70 backdrop-blur-md" />
+          {/* No backdrop blur: under a playing video it is re-drawn every frame (the page's glows move) and makes
+              playback choppy on some machines. */}
+          <div ref={backdrop} onClick={close} className="absolute inset-0 bg-black/85" />
           <div ref={panel} className="relative w-full max-w-5xl shadow-2xl shadow-black/80">
-            <ClipPlayer src={SRC} poster={POSTER} title="Clip Cutter promo" autoPlay
+            <ClipPlayer hls={HLS} poster={POSTER} title="Clip Cutter promo" autoPlay
               onVideoElement={(element) => { video.current = element; }} />
             <button type="button" onClick={close} aria-label="Close the promo" autoFocus
-              className="absolute top-3 right-3 grid size-9 place-items-center rounded-full bg-black/60 text-zinc-200
-                backdrop-blur transition hover:bg-white hover:text-black">
+              className="absolute top-3 right-3 grid size-9 place-items-center rounded-full bg-black/70 text-zinc-200
+                transition hover:bg-white hover:text-black">
               <CloseIcon className="size-4" />
             </button>
           </div>

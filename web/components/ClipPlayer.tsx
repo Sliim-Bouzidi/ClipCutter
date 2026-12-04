@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
  */
 export function ClipPlayer({
   src,
+  hls,
   title,
   poster,
   downloadHref,
@@ -28,8 +29,11 @@ export function ClipPlayer({
   onTime,
   onVideoElement,
 }: {
-  /** The file to play. Leave it out when something else feeds the video (an HLS stream, see onVideoElement). */
+  /** The file to play. Leave it out when something else feeds the video (hls, or a stream fed through onVideoElement). */
   src?: string;
+  /** An HLS playlist with several qualities (the promo): played with hls.js, and the settings menu gets a
+   *  Quality row (Auto + each height). Safari on iPhone/iPad plays it itself, choosing the quality on its own. */
+  hls?: string;
   title?: string;
   poster?: string;
   downloadHref?: string;
@@ -49,6 +53,44 @@ export function ClipPlayer({
   const [keysOpen, setKeysOpen] = React.useState(false);
   const [coverFull, setCoverFull] = React.useState(false);
   const [covering, setCovering] = React.useState(false);
+  const [heights, setHeights] = React.useState<number[]>([]);
+  const [quality, setQuality] = React.useState<"auto" | number>("auto");
+  const [level, setLevel] = React.useState<number | null>(null);
+  const hlsRef = React.useRef<import("hls.js").default | null>(null);
+
+  React.useEffect(() => {
+    const el = video.current;
+    if (!hls || !el) return;
+    let gone = false;
+    import("hls.js").then(({ default: Hls }) => {
+      if (gone) return;
+      if (!Hls.isSupported()) {
+        el.src = hls; // iPhone/iPad: the browser's own HLS
+        return;
+      }
+      const h = new Hls({ capLevelToPlayerSize: false });
+      hlsRef.current = h;
+      h.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
+        setHeights([...new Set(data.levels.map((l) => l.height))].sort((a, b) => b - a));
+      });
+      h.on(Hls.Events.LEVEL_SWITCHED, (_e, data) => setLevel(h.levels[data.level]?.height ?? null));
+      h.loadSource(hls);
+      h.attachMedia(el);
+    }).catch(() => { if (!gone) el.src = hls; });
+    return () => {
+      gone = true;
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
+    };
+  }, [hls]);
+
+  const chooseQuality = (q: "auto" | number) => {
+    const h = hlsRef.current;
+    setQuality(q);
+    if (!h) return;
+    // Auto: hls.js picks from the measured speed. A height: switch now (the buffered part is dropped).
+    h.currentLevel = q === "auto" ? -1 : h.levels.findIndex((l) => l.height === q);
+  };
 
   React.useEffect(() => setCoverFull(!document.documentElement.requestFullscreen), []);
   const elementCallback = React.useRef(onVideoElement);
@@ -102,10 +144,10 @@ export function ClipPlayer({
       fullscreen: "Full screen",
       fullscreenExit: "Exit full screen",
     },
-    heights: [],
-    quality: "auto",
-    level: null,
-    chooseQuality: () => undefined,
+    heights,
+    quality,
+    level,
+    chooseQuality,
     loop,
     setLoop,
     openShortcuts: () => setKeysOpen(true),
