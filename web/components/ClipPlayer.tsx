@@ -24,6 +24,7 @@ export function ClipPlayer({
   accent = "#1fe65a",
   initialTime,
   autoPlay,
+  muted = false,
   onTime,
   onVideoElement,
 }: {
@@ -37,6 +38,7 @@ export function ClipPlayer({
   /** Seconds to jump to once the video's length is known. */
   initialTime?: number;
   autoPlay?: boolean;
+  muted?: boolean;
   /** Playhead position, on every timeupdate and seek. */
   onTime?: (seconds: number) => void;
   /** The <video> element, for callers that drive it themselves (the clip picker's HLS stream). */
@@ -131,6 +133,7 @@ export function ClipPlayer({
   return (
     <div
       onKeyDown={onKeyDown}
+      data-covering={covering || undefined}
       className={cn(covering ? "fixed inset-0 z-[70] bg-black" : "aspect-video w-full", className)}
     >
       <QraityPlayerContext.Provider value={extras}>
@@ -152,7 +155,7 @@ export function ClipPlayer({
               poster={poster}
               playsInline
               autoPlay={autoPlay}
-              muted={autoPlay}
+              muted={muted}
               preload="auto"
               onLoadedMetadata={(e) => {
                 if (initialTime) e.currentTarget.currentTime = initialTime;

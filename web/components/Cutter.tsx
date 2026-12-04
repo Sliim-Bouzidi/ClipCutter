@@ -463,16 +463,18 @@ export default function Cutter() {
   return (
     <div className="space-y-6">
       <form onSubmit={onProbe} className="flex flex-col gap-3 sm:flex-row">
-        <input
-          className="input flex-1 py-3.5 text-base sm:py-2.5"
-          placeholder="Paste a Kick, Twitch or YouTube link"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          inputMode="url"
-          autoComplete="off"
-          spellCheck={false}
-          aria-label="Video link"
-        />
+        <div className="cc-input-wrap relative flex bg-black/40 flex-1 items-center rounded-lg border border-white/10 transition focus-within:border-brand/70 focus-within:ring-2 focus-within:ring-brand/20">
+          <input
+            className="w-full rounded-lg bg-transparent px-3 py-3.5 text-base outline-none placeholder:text-zinc-500 sm:py-2.5 sm:text-sm"
+            placeholder="Paste a Kick, Twitch or YouTube link"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="Video link"
+          />
+        </div>
         <LoadButton busy={probing} disabled={probing || !url.trim()}
           className="py-3.5 text-base sm:w-36 sm:py-2.5 sm:text-sm" />
       </form>

@@ -56,7 +56,8 @@ const jsonLd = {
 
 export default function Home() {
   return (
-    <div className="space-y-8">
+    // cc-acrylic: the cards, inputs and panels inside get the Windows-style dark acrylic look (globals.css).
+    <div className="cc-acrylic space-y-8">
       <script
         type="application/ld+json"
         // JSON.stringify output is safe in a script tag once "<" is escaped.
