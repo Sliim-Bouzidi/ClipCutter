@@ -232,14 +232,16 @@
   }
 }
 
+/* Clip Cutter: the one-row controls (bar between the buttons) always, with no size check at all,
+   so the stacked layout (bar on its own row) can never show. */
 @custom-variant media-2xl {
-  @container media-root (width >= theme(--container-media-2xl)) {
+  & {
     @slot;
   }
 }
 
 @custom-variant media-max-2xl {
-  @container media-root (width < theme(--container-media-2xl)) {
+  &:not(*) {
     @slot;
   }
 }
