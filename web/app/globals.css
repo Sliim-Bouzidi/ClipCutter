@@ -91,6 +91,7 @@ body {
     overflow: visible !important;
     padding-right: 0 !important;
     margin-right: 0 !important;
+    user-select: none; /* fast repeated clicks while a menu is open don't select the page's text */
   }
 }
 
