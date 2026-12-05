@@ -12,17 +12,13 @@ const MEDIA = "https://media.clip-cutter.app";
 const HLS = `${MEDIA}/promo-v1-hls/master.m3u8`;
 const POSTER = `${MEDIA}/clip-cutter-promo-v1b.jpg`;
 
+// The page keeps its scrollbar's space while locked (scrollbar-gutter on <html>, layout.tsx), so nothing shifts.
 function lockScroll() {
-  const root = document.documentElement;
-  const gap = window.innerWidth - root.clientWidth;
-  root.style.overflow = "hidden";
-  root.style.paddingRight = gap > 0 ? `${gap}px` : "";
+  document.documentElement.style.overflow = "hidden";
 }
 
 function unlockScroll() {
-  const root = document.documentElement;
-  root.style.overflow = "";
-  root.style.paddingRight = "";
+  document.documentElement.style.overflow = "";
 }
 
 export default function PromoVideo() {
