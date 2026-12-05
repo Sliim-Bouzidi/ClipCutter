@@ -30,6 +30,8 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
         "disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className,
       )}
+      // Fast repeated clicks are a double/triple click: no selecting the page's text.
+      onMouseDown={(e) => { if (e.detail > 1) e.preventDefault(); }}
       {...props}
     >
       {children}
