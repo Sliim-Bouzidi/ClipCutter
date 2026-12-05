@@ -27,7 +27,7 @@ export const viewport: Viewport = { themeColor: "#070707", colorScheme: "dark" }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased [scrollbar-gutter:stable]`}>
       <body className="relative flex min-h-full flex-col font-sans">
         {children}
       </body>
