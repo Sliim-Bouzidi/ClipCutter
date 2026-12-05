@@ -6,6 +6,14 @@ import { Select as SelectPrimitive } from "radix-ui";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// While a menu is open, clicks outside it land on the page itself (<html>), and a fast second or third click there
+// would select the nearest text. A double/triple click on the bare page never needs to select anything.
+if (typeof document !== "undefined") {
+  document.addEventListener("mousedown", (e) => {
+    if (e.detail > 1 && (e.target === document.documentElement || e.target === document.body)) e.preventDefault();
+  });
+}
+
 function Select(props: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />;
 }
