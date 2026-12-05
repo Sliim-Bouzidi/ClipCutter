@@ -1,4 +1,10 @@
 @import "tailwindcss";
+/* This is a second Tailwind build next to globals.css, and it scans the same files, so it also emits the
+   player's plain classes (-order-1, basis-full, hidden...). Without the player's media-* variants here, those
+   plain classes came after globals.css's media-2xl: ones and won whenever this sheet loaded last (docs pages,
+   or any page after visiting the docs): the bar went on its own row above the buttons. With the same theme,
+   this build orders each pair itself, so the one-row controls hold whichever sheet comes last. */
+@import "../../components/videojs/styles/tailwind.css";
 @import "fumadocs-ui/css/black.css";
 @import "fumadocs-ui/css/preset.css";
 
