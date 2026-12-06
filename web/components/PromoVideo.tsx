@@ -85,12 +85,6 @@ export default function PromoVideo() {
               className="absolute top-3 right-3 p-1.5 text-white/70 transition-colors hover:text-white">
               <CloseIcon className="size-4" />
             </button>
-            {/* The promo's clip footage is CC BY 4.0, which asks for this credit wherever the film is shown. */}
-            <p className="absolute top-full right-0 left-0 mt-2 text-center text-xs text-zinc-500">
-              Footage: CHARGE (CC BY 4.0) Blender Foundation ·{" "}
-              <a href="https://studio.blender.org" target="_blank" rel="noopener noreferrer"
-                className="underline-offset-2 hover:text-zinc-300 hover:underline">studio.blender.org</a>
-            </p>
           </div>
         </div>,
         document.body,
