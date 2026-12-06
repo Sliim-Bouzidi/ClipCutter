@@ -74,10 +74,10 @@ export default function Home() {
           Clip cutter for Kick, Twitch &amp; YouTube
         </h1>
         <p className="cc-rise text-[1.75rem] leading-tight sm:text-4xl font-bold tracking-tight [animation-delay:60ms]">
-          Cut the play, not the whole stream.
+          Paste a link. Get your clip.
         </p>
         <p className="cc-rise mx-auto max-w-xs text-[15px] text-zinc-400 sm:hidden [animation-delay:120ms]">
-          Paste a link, pick the seconds, get an exact 1080p60 MP4 with sound.
+          Pick the seconds, get an exact 1080p60 MP4 with sound.
         </p>
         <p className="cc-rise mx-auto hidden max-w-2xl text-zinc-400 sm:block [animation-delay:120ms]">
           Paste a Kick, Twitch or YouTube link (finished broadcasts or streams that are still live), set start and

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.jpg" alt="Clip Cutter: cut the play, not the whole stream" width="100%">
+  <img src="docs/images/banner.jpg" alt="Clip Cutter: paste a link, get your clip" width="100%">
 </p>
 
 <p align="center">
