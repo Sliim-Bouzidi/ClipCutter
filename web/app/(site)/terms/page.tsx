@@ -64,6 +64,15 @@ export default function Terms() {
       <p>
         See the <Link href="/dmca">DMCA / Takedown page</Link>. Contact: <ContactEmail />.
       </p>
+
+      {/* CC BY 4.0 asks for this credit wherever the promo is shown; this is its home on the site. */}
+      <h2>7. Credits</h2>
+      <p>
+        The promo video uses footage from <em>CHARGE</em> by the Blender Foundation (
+        <a href="https://studio.blender.org" target="_blank" rel="noopener noreferrer">studio.blender.org</a>),
+        licensed under{" "}
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
+      </p>
     </article>
   );
 }
