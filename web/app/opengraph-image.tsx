@@ -32,7 +32,7 @@ export default async function Image() {
           <div style={{ fontSize: 64, fontWeight: 700 }}>Clip Cutter</div>
         </div>
         <div style={{ marginTop: 48, fontSize: 58, fontWeight: 700, lineHeight: 1.15 }}>
-          Cut the play, not the whole stream.
+          Paste a link. Get your clip.
         </div>
         <div style={{ marginTop: 28, fontSize: 32, color: "#a1a1aa" }}>
           Kick · Twitch · YouTube → exact 1080p60 MP4. Free, no watermark.
