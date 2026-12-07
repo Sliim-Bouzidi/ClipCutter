@@ -30,7 +30,7 @@ YOUTUBE_VIDEO = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 # 24/7 live channels: their /live address is whatever they stream now. The first one live is used.
 YOUTUBE_LIVE = ("https://www.youtube.com/@LofiGirl/live",)
 # Channels that stream most days: their newest finished replay is used.
-TWITCH_CHANNELS = ("lirik", "shroud", "xqc")
+TWITCH_CHANNELS = ("zackrawrr", "shroud", "xqc")
 KICK_CHANNELS = ("xqc", "amouranth", "adinross")
 
 QUALITY = "360p30"
