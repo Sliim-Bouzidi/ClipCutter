@@ -27,6 +27,21 @@ sudo systemctl enable --now docker >/dev/null 2>&1 || true
 sudo usermod -aG docker "$(id -un)" || true
 command -v git >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq git; }
 
+echo "==> Network tuning for video playback"
+# BBR keeps one download fast on a long or lossy route (cubic backs off on every lost packet), and with
+# slow start after idle off, a player resuming its download doesn't restart from a crawl. The UDP buffers
+# are the size Caddy's HTTP/3 (quic-go) asks for; Ubuntu's cloud image caps them at 1 MB.
+echo tcp_bbr | sudo tee /etc/modules-load.d/clipcutter-bbr.conf >/dev/null
+sudo modprobe tcp_bbr 2>/dev/null || true
+sudo tee /etc/sysctl.d/90-clipcutter-bbr.conf >/dev/null <<'SYSCTL'
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+net.ipv4.tcp_slow_start_after_idle = 0
+net.core.rmem_max = 7500000
+net.core.wmem_max = 7500000
+SYSCTL
+sudo sysctl -q -p /etc/sysctl.d/90-clipcutter-bbr.conf || true
+
 echo "==> Opening ports 80 and 443 in the server firewall"
 # Oracle's Ubuntu images ship iptables rules that reject everything except SSH.
 if command -v iptables >/dev/null 2>&1; then
