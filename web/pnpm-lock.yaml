@@ -189,8 +189,8 @@ importers:
         specifier: ^2.0.14
         version: 2.0.14
       '@videojs/core':
-        specifier: ^10.5.0
-        version: 10.5.0(react@19.3.0)
+        specifier: ^10.8.0
+        version: 10.8.0(react@19.3.0)
       '@videojs/react':
         specifier: ^10.5.0
         version: 10.5.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1676,8 +1676,14 @@ packages:
   '@videojs/core@10.5.0':
     resolution: {integrity: sha512-HzmbJntv2HC9MjNgebwjrb2P63cBLUtzp0XhetSrs5kLRC607W25JFYMd0/f8TJEFGPIFL96sizN5sodSQBiag==}
 
+  '@videojs/core@10.8.0':
+    resolution: {integrity: sha512-vDl4XjxAffyvWvHoQrENUGSgbEJXGArS5DovFjnoGnwORnXmQ6L4XURWbL6DeBJ/nqEnIbxdV+6Ehafx7IeekA==}
+
   '@videojs/media@10.5.0':
     resolution: {integrity: sha512-Yls10cLVOpIjBrlBFr7iaLaKg49MzSwu4beJaQZwP2WJrSmrLiR1ivnLFj6YwHlPVg/UJtQUz6fpUB/AkSpZ/g==}
+
+  '@videojs/media@10.8.0':
+    resolution: {integrity: sha512-wyqpHdvEO69A9itq4+sZKZmjvtw5fTTPIFu8cQAHoENF+Oan/QaquzKMw6ss20vO/v6J6zoIKpypvlPWDs0xRA==}
 
   '@videojs/native-hls-video@10.5.0':
     resolution: {integrity: sha512-m+Q/FKdlVlo+skdIbnXiY92vBKI9sY/A3wgunhUnVd/Z2BPXdaSFJ6LnGnf9D44TqLU4Cs7J579QWy2AkEoCeA==}
@@ -1760,8 +1766,22 @@ packages:
       react:
         optional: true
 
+  '@videojs/store@10.8.0':
+    resolution: {integrity: sha512-QNn3hfTDnLUt7Yz3BspVYAASas4+f5YR/yjwhbXre3535X6vrnAEd8lhmz5n64bMPGq2iHyjzOsm5rHzDJBEoA==}
+    peerDependencies:
+      '@videojs/element': 10.8.0
+      react: ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@videojs/element':
+        optional: true
+      react:
+        optional: true
+
   '@videojs/utils@10.5.0':
     resolution: {integrity: sha512-hW/8JqUxjVfYlZskkTm73uOX4vtJKHABSp3Xtcrp59MqPU81mIISRkRUqKt1keUUJRHk9ZKhmN/o66lYbuXH9A==}
+
+  '@videojs/utils@10.8.0':
+    resolution: {integrity: sha512-eacbF/cqgYYWSpXbn5oDcoDN5kkWPGpWQ1YjxSJzbPJlzI+OhiZX2rzeSE8Gm93LqEMqQfFah4Q8kqeMGRp9Pg==}
 
   '@vitest/mocker@5.1.2':
     resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
@@ -2919,6 +2939,9 @@ packages:
 
   video.js@10.5.0:
     resolution: {integrity: sha512-QWNQ8MgF5C1T4E1D3zyhnC/9ouA7XmEkjqUH7LI59w24SUoeKBB/P+Fva413DO0N1RKxIJxwxBOsFYiRTnJKtw==}
+
+  video.js@10.8.0:
+    resolution: {integrity: sha512-5By/V+9yl3Km5YPLcb8qVZQWtEK77H7BfEYbc2D7y67mYB7EJ2bYhIiGyG/jiEXRviLVCOjzsH32T3uIkEJgeQ==}
 
   vite@8.4.1:
     resolution: {integrity: sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ==}
@@ -4324,9 +4347,23 @@ snapshots:
       - '@videojs/element'
       - react
 
+  '@videojs/core@10.8.0(react@19.3.0)':
+    dependencies:
+      '@videojs/media': 10.8.0
+      '@videojs/store': 10.8.0(react@19.3.0)
+      '@videojs/utils': 10.8.0
+      video.js: 10.8.0
+    transitivePeerDependencies:
+      - '@videojs/element'
+      - react
+
   '@videojs/media@10.5.0':
     dependencies:
       '@videojs/utils': 10.5.0
+
+  '@videojs/media@10.8.0':
+    dependencies:
+      '@videojs/utils': 10.8.0
 
   '@videojs/native-hls-video@10.5.0':
     dependencies:
@@ -4363,7 +4400,15 @@ snapshots:
     optionalDependencies:
       react: 19.3.0
 
+  '@videojs/store@10.8.0(react@19.3.0)':
+    dependencies:
+      '@videojs/utils': 10.8.0
+    optionalDependencies:
+      react: 19.3.0
+
   '@videojs/utils@10.5.0': {}
+
+  '@videojs/utils@10.8.0': {}
 
   '@vitest/mocker@5.1.2(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
@@ -5855,6 +5900,8 @@ snapshots:
       vfile-message: 4.0.4
 
   video.js@10.5.0: {}
+
+  video.js@10.8.0: {}
 
   vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1):
     dependencies:
