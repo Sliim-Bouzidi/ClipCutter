@@ -146,7 +146,7 @@ All settings live in `.env` (template: [`.env.example`](.env.example)). The most
 | `MAX_ACTIVE_JOBS_PER_IP` | 2 | Concurrent jobs per IP. |
 | `PROBES_PER_MINUTE_PER_IP` / `PREVIEWS_PER_MINUTE_PER_IP` | 20 / 30 | Link lookups / preview frames per minute. |
 | `MAX_QUEUE_SIZE` | 20 | Queued + running cut jobs; above this users get a friendly "busy, try again". |
-| `JOB_TIMEOUT_SECONDS` | 900 | Hard timeout per job (the ffmpeg/yt-dlp processes are killed). |
+| `JOB_TIMEOUT_SECONDS` | 1200 | Hard timeout per job (the ffmpeg/yt-dlp processes are killed). |
 | `FILE_TTL_SECONDS` | 3600 | Files and download links expire after this. |
 | `MAX_HEIGHT` / `MAX_FPS` | 1080 / 60 | Quality cap. |
 | `CUT_WORKERS` / `FAST_WORKERS` | 2 / 2 | Worker replicas. Each cut worker uses up to `WORKER_CPUS` cores. |

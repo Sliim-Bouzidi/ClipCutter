@@ -42,7 +42,7 @@ class Settings:
     jobs_per_hour_per_ip: int = field(default_factory=lambda: _int("JOBS_PER_HOUR_PER_IP", 15))
     probes_per_minute_per_ip: int = field(default_factory=lambda: _int("PROBES_PER_MINUTE_PER_IP", 20))
     previews_per_minute_per_ip: int = field(default_factory=lambda: _int("PREVIEWS_PER_MINUTE_PER_IP", 30))
-    job_timeout_seconds: int = field(default_factory=lambda: _int("JOB_TIMEOUT_SECONDS", 900))
+    job_timeout_seconds: int = field(default_factory=lambda: _int("JOB_TIMEOUT_SECONDS", 1200))
     probe_timeout_seconds: int = field(default_factory=lambda: _int("PROBE_TIMEOUT_SECONDS", 60))
     file_ttl_seconds: int = field(default_factory=lambda: _int("FILE_TTL_SECONDS", 3600))
     max_height: int = field(default_factory=lambda: _int("MAX_HEIGHT", 1080))
