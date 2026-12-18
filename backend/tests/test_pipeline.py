@@ -331,3 +331,18 @@ def test_which_replays_download_piece_by_piece(tmp_path, monkeypatch, site, is_l
     pipeline._download_part("https://x", "1080p60", section, str(tmp_path), "p", 60,
                             live={"site": site, "is_live": is_live})
     assert calls == ["own" if own else "yt-dlp"]
+
+
+@pytest.mark.parametrize("reason", [
+    "The uploader has not made this video available in your country",
+    "Video unavailable. The uploader has not made this video available in your country",
+    "This video is not available from your location due to geo restriction",
+])
+def test_country_block_is_explained(reason):
+    # Never yt-dlp's raw "your country": it means the server's country, which confused a visitor.
+    message = ytdlp.friendly_error(f"ERROR: [youtube] EMGjiPvo89I: {reason}")
+    assert "our server's country" in message and "your country" not in message
+
+
+def test_missing_video_is_not_called_a_country_block():
+    assert ytdlp.friendly_error("ERROR: [youtube] x: Video unavailable") == "Video not found. Check the link."

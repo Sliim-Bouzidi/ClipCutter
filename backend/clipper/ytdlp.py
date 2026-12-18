@@ -171,6 +171,10 @@ def friendly_error(stderr: str) -> str:
     if "sign in to confirm" in text or "not a bot" in text:
         return ("YouTube is blocking this server (bot check). The site owner needs to configure "
                 "yt-dlp cookies or a proxy.")
+    # The country that counts is this server's, not the visitor's: the video may well play in their browser.
+    if ("available in your country" in text or "available from your location" in text
+            or "blocked it in your country" in text or "geo restriction" in text or "geo-restrict" in text):
+        return "This video is blocked in our server's country. Try running Clip Cutter on your own PC."
     if "http error 403" in text or "forbidden" in text:
         return "The site refused the request (403). It may be blocking this server; try again later."
     if "http error 429" in text or "too many requests" in text:
