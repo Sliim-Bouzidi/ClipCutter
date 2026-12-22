@@ -273,7 +273,9 @@ def download(page_url: str, quality: str, stream_start: float, start: float, end
             f"{_clock(oldest)}). It can be clipped once the stream ends.")
     span = chosen[-1].end - chosen[0].start
     if len(urls) == 1:  # muxed playlist: the segments are the file
-        _write(chosen, out_path, deadline, on_seconds)
+        raw = out_path + ".raw"
+        _write(chosen, raw, deadline, on_seconds)
+        _repackage(raw, out_path, deadline)
         return chosen[0].start - stream_start
 
     video, audio = out_path + ".video.ts", out_path + ".audio.ts"
@@ -308,6 +310,24 @@ def _join(video: str, audio: str, shift: float, out_path: str, deadline: float) 
         raise LiveWindowError("Couldn't join the stream's video and audio.")
 
 
+def _repackage(raw: str, out_path: str, deadline: float) -> None:
+    """Put joined segments into one Matroska file (no re-encode), then delete them.
+
+    Raw segments have no index: seeking in them, ffmpeg could miss the keyframe before the asked time and start
+    at the next one, so a clip opened on up to 2 s of frozen picture.
+    """
+    cmd = [os.getenv("FFMPEG_BIN", "ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+           "-i", raw, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-f", "matroska", out_path]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=max(30.0, deadline - time.monotonic()),
+                          check=False)
+    try:
+        os.remove(raw)
+    except OSError:
+        pass
+    if proc.returncode != 0:
+        raise LiveWindowError("The download came back damaged. Try again in a moment.")
+
+
 _MAP_RE = re.compile(r'#EXT-X-MAP:.*URI="([^"]+)"')
 
 
@@ -337,10 +357,10 @@ def parse_offsets(text: str, base_url: str) -> tuple[list[Segment], str | None]:
 
 def download_archive(page_url: str, quality: str, start: float, end: float, out_path: str, deadline: float,
                      on_seconds: Callable[[float], None] | None = None) -> float:
-    """Kick/Twitch replays of a stream that is still live: download only the segments covering [start, end].
+    """Kick/Twitch replays, still live or finished: download only the segments covering [start, end].
 
-    Their playlist is still open (no #EXT-X-ENDLIST), so ffmpeg can't seek in it: it reads from the start
-    in real time, and a clip near the live end never arrives. Returns where the file starts (seconds).
+    While the stream is live its playlist is open (no #EXT-X-ENDLIST), so ffmpeg can't seek in it: it reads from
+    the start in real time, and a clip near the live end never arrives. Returns where the file starts (seconds).
     """
     urls = playlist_urls(page_url, quality)
     tracks = []
@@ -366,7 +386,9 @@ def download_archive(page_url: str, quality: str, start: float, end: float, out_
             _write(segs, path, deadline, report)
 
     if len(tracks) == 1:
-        write(chosen, video_init, out_path, on_seconds)
+        raw = out_path + ".raw"
+        write(chosen, video_init, raw, on_seconds)
+        _repackage(raw, out_path, deadline)
         return chosen[0].start
     span = chosen[-1].end - chosen[0].start
     video, audio = out_path + ".video", out_path + ".audio"

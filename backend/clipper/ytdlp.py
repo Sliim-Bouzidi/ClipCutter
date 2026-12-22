@@ -541,10 +541,15 @@ def _probe_twitch_channel(parsed: ParsedUrl, t: int) -> SourceInfo:
 
 
 def section_download_args(url: str, quality: str, start: float, end: float, out_path: str) -> list[str]:
-    """yt-dlp command that downloads only [start, end] (already padded)."""
+    """yt-dlp command that downloads only [start, end] (already padded).
+
+    MP4, not Matroska: the video is copied from the keyframe before `start`, and only MP4 records how much earlier
+    that is (an edit list), so the file's 0 is `start`. Matroska moved 0 to the keyframe: 1080p YouTube clips came
+    out up to several seconds early (2026-12-22).
+    """
     return base_args() + format_args(quality) + [
         "--download-sections", f"*{start:.3f}-{end:.3f}",
-        "--merge-output-format", "mkv",
+        "--merge-output-format", "mp4",
         "--newline", "--no-part", "--no-mtime", "--no-progress",
         "--concurrent-fragments", "4",
         "-o", out_path,

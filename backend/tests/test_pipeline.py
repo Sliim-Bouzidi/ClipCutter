@@ -36,6 +36,8 @@ def test_ytdlp_command_is_argument_list_with_safe_options():
     cmd = ytdlp.section_download_args("https://kick.com/x/videos/1", "1080p60", 92, 138, "/w/p.%(ext)s")
     assert cmd[cmd.index("--download-sections") + 1] == "*92.000-138.000"
     assert cmd[-2:] == ["--", "https://kick.com/x/videos/1"]
+    # Matroska loses how far before the start the first keyframe is, so the cut would come out early.
+    assert cmd[cmd.index("--merge-output-format") + 1] == "mp4"
     assert "--ignore-config" in cmd
     assert "--exec" not in cmd
 
@@ -317,20 +319,32 @@ def test_require_video_passes_a_real_video(source_video):
     assert pipeline.require_video(source_video)["width"] == 1920
 
 
-@pytest.mark.parametrize("site, is_live, own", [("twitch", False, True), ("twitch", True, True),
-                                                ("kick", True, True), ("kick", False, False),
-                                                ("youtube", False, False)])
-def test_which_replays_download_piece_by_piece(tmp_path, monkeypatch, site, is_live, own):
+@pytest.mark.parametrize("site, is_live, url, own", [
+    ("twitch", False, "https://www.twitch.tv/videos/1", True), ("twitch", True, "https://www.twitch.tv/videos/1", True),
+    ("kick", True, "https://kick.com/x/videos/1", True), ("kick", False, "https://kick.com/x/videos/1", True),
+    ("kick", False, "https://kick.com/x/clips/clip_1", False),
+    ("youtube", False, "https://www.youtube.com/watch?v=1", False)])
+def test_which_replays_download_piece_by_piece(tmp_path, monkeypatch, site, is_live, url, own):
     # Twitch replays, finished ones too, are fMP4 pieces: the server's ffmpeg (7.1) read them from the start
-    # without reaching the asked time, so the app takes just the pieces itself. Others go through yt-dlp.
+    # without reaching the asked time. Kick replays: ffmpeg started up to 10 s early when the asked time was
+    # just before a piece's end. The app takes just the pieces itself. Others go through yt-dlp.
     calls = []
     monkeypatch.setattr(pipeline.youtube_live, "download_archive",
                         lambda url, q, s, e, out, deadline, on=None: calls.append("own") or 590.0)
     monkeypatch.setattr(pipeline, "download_section", lambda *a, **k: calls.append("yt-dlp") or "part.mkv")
     section = plan_section(600, 610, 7200)
-    pipeline._download_part("https://x", "1080p60", section, str(tmp_path), "p", 60,
+    pipeline._download_part(url, "1080p60", section, str(tmp_path), "p", 60,
                             live={"site": site, "is_live": is_live})
     assert calls == ["own" if own else "yt-dlp"]
+
+
+def test_a_kick_clip_downloads_from_its_beginning(tmp_path, monkeypatch):
+    # Seeking in it, ffmpeg started up to 2.5 s early.
+    asked = []
+    monkeypatch.setattr(pipeline, "download_section", lambda url, q, sec, *a: asked.append(sec) or "part.mkv")
+    _, start = pipeline._download_part("https://kick.com/x/clips/clip_1", "1080p60", plan_section(20, 25, 30),
+                                       str(tmp_path), "p", 60, live={"site": "kick", "is_live": False})
+    assert start == 0.0 and (asked[0].start, asked[0].end) == (0.0, 30)
 
 
 @pytest.mark.parametrize("reason", [

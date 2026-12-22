@@ -333,13 +333,16 @@ def _download_part(url: str, quality: str, section: Section, work: str, stem: st
         except OSError as exc:
             raise PipelineError("Couldn't download the live stream from YouTube. Try again in a moment.") from exc
         return out, start
-    twitch = bool(live) and live.get("site") == "twitch"
-    if live and (twitch or (live.get("is_live") and live.get("site") == "kick")):
+    kick = bool(live) and live.get("site") == "kick"
+    kick_replay = kick and "/clips/" not in url
+    if live and (live.get("site") == "twitch" or kick_replay):
         # The replay of a stream that is still live: its playlist is open and ffmpeg can't seek in it.
         # Every Twitch replay, finished ones too: they are fMP4 pieces now, and the server's ffmpeg (7.1) reads
         # those from the very start without ever reaching the asked time, so the download never ended
         # (2026-12-03). Taking just the pieces that cover the clip works whatever the ffmpeg.
-        out = os.path.join(work, f"{stem}.ts")
+        # Every Kick replay too: asked for a time just before a piece's end, ffmpeg gave the file from that
+        # piece's beginning, so the clip came out up to 10 s early (2026-12-22). The pieces' starts are exact.
+        out = os.path.join(work, f"{stem}.mkv")
         try:
             start = youtube_live.download_archive(url, quality, section.start, section.end, out,
                                                   time.monotonic() + timeout, on_seconds)
@@ -360,6 +363,10 @@ def _download_part(url: str, quality: str, section: Section, work: str, stem: st
         if start is not None:
             return out, start
         # YouTube has finished the replay since the lookup: it's a normal video now.
+    if kick:
+        # A Kick clip has the replays' early-start problem, but its playlist is byte ranges of shared files, not
+        # whole pieces. It's short: download it from its beginning, so ffmpeg has nothing to seek.
+        section = Section(start=0.0, end=section.end, offset=section.start + section.offset, length=section.length)
     return download_section(url, quality, section, work, stem, timeout, on_seconds), section.start
 
 

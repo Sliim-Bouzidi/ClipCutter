@@ -1,4 +1,5 @@
 import datetime
+import os
 import re
 import urllib.error
 
@@ -48,6 +49,7 @@ def test_pick_covers_range_and_clamps_to_window():
 
 
 def test_download_joins_segments_and_reports_real_start(tmp_path, monkeypatch):
+    monkeypatch.setattr(youtube_live, "_repackage", lambda raw, out, deadline: os.replace(raw, out))
     segs = parse_playlist(PLAYLIST, "https://x/")
     monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index.m3u8"])
     monkeypatch.setattr(youtube_live, "window", lambda url: segs)
@@ -122,7 +124,8 @@ def test_download_archive_near_the_live_end(tmp_path, monkeypatch):
     monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index-dvr.m3u8"])
     blobs = {"https://x/index-dvr.m3u8": ARCHIVE.encode()}
     monkeypatch.setattr(youtube_live, "fetch", lambda u, timeout=30: blobs.get(u, u.rsplit("/", 1)[-1].encode()))
-    out = tmp_path / "p.ts"
+    monkeypatch.setattr(youtube_live, "_repackage", lambda raw, out, deadline: os.replace(raw, out))
+    out = tmp_path / "p.mkv"
     start = youtube_live.download_archive("https://www.twitch.tv/videos/1", "1080p60", 22.0, 40.0, str(out),
                                           deadline=1e18)
     assert start == 20.0  # the segment holding 22 s starts at 20 s
@@ -194,6 +197,7 @@ def test_reach_tries_again_after_a_passing_503(monkeypatch):
 
 
 def test_download_older_than_the_playlist_fetches_by_sequence_number(tmp_path, monkeypatch):
+    monkeypatch.setattr(youtube_live, "_repackage", lambda raw, out, deadline: os.replace(raw, out))
     segs = parse_playlist(SQ_PLAYLIST, "https://x/")
     monkeypatch.setattr(youtube_live, "playlist_urls", lambda url, q: ["https://x/index.m3u8"])
     monkeypatch.setattr(youtube_live, "window", lambda url: segs)
